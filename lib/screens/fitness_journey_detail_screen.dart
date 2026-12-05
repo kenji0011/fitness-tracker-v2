@@ -14,6 +14,7 @@ import '../services/journey_progress_service.dart';
 import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
 import '../widgets/liquid_glass_surface.dart';
+import '../widgets/tempo_dither_wave_overlay.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import 'workout_detail_screen.dart';
@@ -43,6 +44,9 @@ class FitnessJourneyDetailScreen extends StatefulWidget {
 class _FitnessJourneyDetailScreenState
     extends State<FitnessJourneyDetailScreen> {
   final GlobalKey _ctaButtonKey = GlobalKey();
+  final TempoDitherWaveController _heroWaveController =
+      TempoDitherWaveController();
+  int? _lastCompletedCount;
 
   JourneyProgressSnapshot? _snapshot;
   Set<String> _completedIds = {};
@@ -93,6 +97,12 @@ class _FitnessJourneyDetailScreenState
     _load();
   }
 
+  @override
+  void dispose() {
+    _heroWaveController.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final pid = context.read<ActiveProfileProvider>().activeProfileId;
     if (pid == null) {
@@ -110,6 +120,9 @@ class _FitnessJourneyDetailScreenState
         await TempoRustDb.instance.getCompletedWorkouts(pid, limit: 300);
 
     if (!mounted) return;
+    final prevCompleted = _lastCompletedCount;
+    final nextCompleted = snapshot.completedWorkoutsCount;
+    _lastCompletedCount = nextCompleted;
     setState(() {
       _snapshot = snapshot;
       _completedIds = completed
@@ -118,6 +131,17 @@ class _FitnessJourneyDetailScreenState
           .toSet();
       _loading = false;
     });
+    if (prevCompleted != null && nextCompleted > prevCompleted) {
+      final accent = _resolveAccent(AppColors.of(context, listen: false));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _heroWaveController.trigger(
+          origin: const Offset(0.84, 0.28),
+          palette: TempoDitherWavePalette.fromAccent(accent),
+          duration: const Duration(milliseconds: 860),
+        );
+      });
+    }
   }
 
   Future<void> _startOrSelectJourney() async {
@@ -199,11 +223,14 @@ class _FitnessJourneyDetailScreenState
               sliver: SliverList.list(
                 children: [
                   // 1. Liquid Glass Journey Hero Deck (renders populated on Frame 0)
-                  LiquidGlassSurface(
+                  TempoDitherWaveCard(
+                    controller: _heroWaveController,
                     borderRadius: 28,
-                    blurEnabled: false,
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
+                    child: LiquidGlassSurface(
+                      borderRadius: 28,
+                      blurEnabled: false,
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
@@ -390,6 +417,7 @@ class _FitnessJourneyDetailScreenState
                         ),
                       ],
                     ),
+                  ),
                   ),
                   const SizedBox(height: 24),
 

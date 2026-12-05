@@ -281,7 +281,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(appearance.liquidGlass, isFalse);
 
-        await tester.ensureVisible(find.text('Reduce Dynamic Blur'));
+        await tester.scrollUntilVisible(
+          find.text('Reduce Dynamic Blur'),
+          -200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Reduce Dynamic Blur'));
         await tester.pumpAndSettle();

@@ -12,6 +12,7 @@ class TempoAppearanceSettings {
   final bool liquidGlass;
   final bool betterGlassPerformance;
   final bool progressiveBlur;
+  final bool ditherWaves;
 
   const TempoAppearanceSettings({
     this.reduceAnimation = false,
@@ -19,6 +20,7 @@ class TempoAppearanceSettings {
     this.liquidGlass = true,
     this.betterGlassPerformance = false,
     this.progressiveBlur = true,
+    this.ditherWaves = true,
   });
 
   /// True when live GPU backdrop blurs are allowed.
@@ -38,12 +40,16 @@ class TempoAppearanceSettings {
   bool get useProgressiveBlur =>
       progressiveBlur && !reduceDynamicBlur && liquidGlass;
 
+  /// True when full multicolored pixel Dither Waves run on state transitions.
+  bool get useDitherWaves => ditherWaves && !reduceAnimation;
+
   TempoAppearanceSettings copyWith({
     bool? reduceAnimation,
     bool? reduceDynamicBlur,
     bool? liquidGlass,
     bool? betterGlassPerformance,
     bool? progressiveBlur,
+    bool? ditherWaves,
   }) {
     return TempoAppearanceSettings(
       reduceAnimation: reduceAnimation ?? this.reduceAnimation,
@@ -52,6 +58,7 @@ class TempoAppearanceSettings {
       betterGlassPerformance:
           betterGlassPerformance ?? this.betterGlassPerformance,
       progressiveBlur: progressiveBlur ?? this.progressiveBlur,
+      ditherWaves: ditherWaves ?? this.ditherWaves,
     );
   }
 
@@ -63,7 +70,8 @@ class TempoAppearanceSettings {
           other.reduceDynamicBlur == reduceDynamicBlur &&
           other.liquidGlass == liquidGlass &&
           other.betterGlassPerformance == betterGlassPerformance &&
-          other.progressiveBlur == progressiveBlur;
+          other.progressiveBlur == progressiveBlur &&
+          other.ditherWaves == ditherWaves;
 
   @override
   int get hashCode => Object.hash(
@@ -72,6 +80,7 @@ class TempoAppearanceSettings {
         liquidGlass,
         betterGlassPerformance,
         progressiveBlur,
+        ditherWaves,
       );
 }
 
@@ -84,6 +93,7 @@ class TempoAppearanceService {
   static const String _kLiquidGlass = 'tempo_liquid_glass_v1';
   static const String _kBetterGlassPerf = 'tempo_glass_performance_v1';
   static const String _kProgressiveBlur = 'tempo_progressive_blur_v1';
+  static const String _kDitherWaves = 'tempo_dither_waves_v1';
 
   static final TempoAppearanceService instance = TempoAppearanceService._();
 
@@ -101,6 +111,7 @@ class TempoAppearanceService {
   bool get liquidGlass => value.liquidGlass;
   bool get betterGlassPerformance => value.betterGlassPerformance;
   bool get progressiveBlur => value.progressiveBlur;
+  bool get ditherWaves => value.ditherWaves;
 
   /// True when the active appearance toggles match the chipset's recommended
   /// defaults from [DevicePerformanceService].
@@ -123,6 +134,7 @@ class TempoAppearanceService {
             defaults.betterGlassPerformance,
         progressiveBlur:
             prefs.getBool(_kProgressiveBlur) ?? defaults.progressiveBlur,
+        ditherWaves: prefs.getBool(_kDitherWaves) ?? defaults.ditherWaves,
       );
       if (notifier.value != next) {
         notifier.value = next;
@@ -149,6 +161,7 @@ class TempoAppearanceService {
         prefs.remove(_kLiquidGlass),
         prefs.remove(_kBetterGlassPerf),
         prefs.remove(_kProgressiveBlur),
+        prefs.remove(_kDitherWaves),
       ]);
     } catch (_) {}
   }
@@ -181,6 +194,12 @@ class TempoAppearanceService {
     if (value.progressiveBlur == enabled) return;
     notifier.value = value.copyWith(progressiveBlur: enabled);
     await _persistBool(_kProgressiveBlur, enabled);
+  }
+
+  Future<void> setDitherWaves(bool enabled) async {
+    if (value.ditherWaves == enabled) return;
+    notifier.value = value.copyWith(ditherWaves: enabled);
+    await _persistBool(_kDitherWaves, enabled);
   }
 
   Future<void> _persistBool(String key, bool val) async {

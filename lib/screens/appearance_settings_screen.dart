@@ -232,6 +232,20 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                             svc.setProgressiveBlur(v);
                           },
                         ),
+                        _toggleRow(
+                          c: c,
+                          icon: CupertinoIcons.wand_stars,
+                          badgeColor: const Color(0xFF28D7FF),
+                          title: 'Dither waves',
+                          subtitle:
+                              'Multicolored pixel waves on workout start and state changes',
+                          value: settings.ditherWaves,
+                          enabled: !settings.reduceAnimation,
+                          onChanged: (v) {
+                            HapticFeedback.selectionClick();
+                            svc.setDitherWaves(v);
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 20),

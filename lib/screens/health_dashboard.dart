@@ -24,6 +24,7 @@ import '../widgets/liquid_glass_surface.dart';
 import '../widgets/oval_activity_rings.dart';
 import '../widgets/reorderable_summary_grid.dart';
 import '../widgets/tempo_jigg_icon.dart';
+import '../widgets/tempo_dither_wave_overlay.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_spotlight_tour.dart';
@@ -104,6 +105,8 @@ class _HealthDashboardState extends State<HealthDashboard>
   final GlobalKey _ringsCardHintKey = GlobalKey();
   final GlobalKey _summaryGridHintKey = GlobalKey();
   final JiggIconController _waterDropController = JiggIconController();
+  final TempoDitherWaveController _activityCardWaveController =
+      TempoDitherWaveController();
 
   @override
   void initState() {
@@ -195,6 +198,7 @@ class _HealthDashboardState extends State<HealthDashboard>
     _stepSub?.cancel();
     _pedestrianSub?.cancel();
     _waterDropController.dispose();
+    _activityCardWaveController.dispose();
     super.dispose();
   }
 
@@ -332,6 +336,11 @@ class _HealthDashboardState extends State<HealthDashboard>
       setState(() => _liveStepsEnabled = true);
       await _syncPedometerStream(forceResubscribe: true);
       if (mounted) {
+        _activityCardWaveController.trigger(
+          origin: const Offset(0.5, 0.45),
+          palette: TempoDitherWavePalette.liveCool,
+          duration: const Duration(milliseconds: 780),
+        );
         showTempoToast(context, 'Live step counter enabled');
       }
     } else if (res.deniedPermanently) {
@@ -520,11 +529,14 @@ class _HealthDashboardState extends State<HealthDashboard>
                         const SizedBox(height: 10),
 
                     // --- Minimal Tempo Daily Activity Snapshot Card ---
-                    AppleCard(
-                      key: _ringsCardHintKey,
+                    TempoDitherWaveCard(
+                      controller: _activityCardWaveController,
                       borderRadius: 24,
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                      child: Column(
+                      child: AppleCard(
+                        key: _ringsCardHintKey,
+                        borderRadius: 24,
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                        child: Column(
                         children: [
                           Row(
                             children: [
@@ -637,6 +649,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                           ),
                         ],
                       ),
+                    ),
                     ),
                     const SizedBox(height: 10),
 

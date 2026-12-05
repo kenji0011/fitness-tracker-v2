@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../models/workout_model.dart';
 import '../services/active_profile_provider.dart';
+import '../services/animation_speed_service.dart';
 import '../services/appearance_service.dart';
 import '../services/goal_completion_service.dart';
 import '../services/journey_progress_service.dart';
@@ -21,6 +22,7 @@ import '../theme/app_colors.dart';
 import '../widgets/ios_popover_menu.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
+import '../widgets/tempo_dither_wave_overlay.dart';
 import '../widgets/tempo_jigg_icon.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
@@ -54,9 +56,17 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   final GlobalKey _exerciseQueueKey = GlobalKey();
   final GlobalKey _bottomCtaKey = GlobalKey();
 
+  final TempoDitherWaveController _commandDeckWaveController =
+      TempoDitherWaveController();
+  final TempoDitherWaveController _spotlightWaveController =
+      TempoDitherWaveController();
+  final TempoDitherWaveController _ctaUnlockWaveController =
+      TempoDitherWaveController();
+
   Timer? _tickTimer;
   bool _isCountingDown = false;
   bool _isSaving = false;
+  bool _wasCompleteUnlocked = false;
 
   // Optional auto-appearing quick rest countdown between verified exercises
   int _restRemainingSeconds = 0;
@@ -124,6 +134,9 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   @override
   void dispose() {
     _tickTimer?.cancel();
+    _commandDeckWaveController.dispose();
+    _spotlightWaveController.dispose();
+    _ctaUnlockWaveController.dispose();
     LiveWorkoutService.instance.onRemoteTogglePause = null;
     LiveWorkoutService.instance.stop();
     super.dispose();
@@ -173,15 +186,47 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           HapticFeedback.mediumImpact();
         }
       }
+      _checkCompleteUnlockWave();
       setState(() {});
     });
   }
 
-  void _startTimerTicking() {
+  void _checkCompleteUnlockWave() {
+    final canComplete = _engine.evaluateCompletion().canComplete;
+    if (canComplete && !_wasCompleteUnlocked) {
+      _wasCompleteUnlocked = true;
+      _ctaUnlockWaveController.trigger(
+        origin: const Offset(0.15, 0.5),
+        palette: TempoDitherWavePalette.workoutIgnite,
+        duration: const Duration(milliseconds: 760),
+      );
+    } else if (!canComplete) {
+      _wasCompleteUnlocked = false;
+    }
+  }
+
+  void _startTimerTicking({
+    bool triggerIgnitionWave = true,
+    bool keepOverlayMounted = false,
+  }) {
     _engine.resume();
-    setState(() => _isCountingDown = false);
+    setState(() {
+      if (!keepOverlayMounted) {
+        _isCountingDown = false;
+      }
+    });
     _syncLiveUpdate(isPaused: false);
     _ensureTickTimer();
+    if (triggerIgnitionWave) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _commandDeckWaveController.trigger(
+          origin: const Offset(0.80, 0.80),
+          palette: TempoDitherWavePalette.workoutIgnite,
+          duration: const Duration(milliseconds: 920),
+        );
+      });
+    }
   }
 
   void _toggleTimer() {
@@ -205,6 +250,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     _tickTimer?.cancel();
     LiveWorkoutService.instance.stop();
     _engine.reset();
+    _wasCompleteUnlocked = false;
     setState(() {
       _isCountingDown = false;
       _restRemainingSeconds = 0;
@@ -235,6 +281,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     setState(() {
       _restRemainingSeconds = hasRemaining ? _defaultRestSeconds : 0;
     });
+    _spotlightWaveController.trigger(
+      origin: const Offset(0.76, 0.84),
+      palette: TempoDitherWavePalette.verifiedEmerald,
+      duration: const Duration(milliseconds: 780),
+    );
+    _checkCompleteUnlockWave();
     _syncLiveUpdate(isPaused: !_engine.isRunning);
   }
 
@@ -261,6 +313,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         setState(() {
           _restRemainingSeconds = hasRemaining ? _defaultRestSeconds : 0;
         });
+        _spotlightWaveController.trigger(
+          origin: const Offset(0.76, 0.84),
+          palette: TempoDitherWavePalette.verifiedEmerald,
+          duration: const Duration(milliseconds: 780),
+        );
+        _checkCompleteUnlockWave();
         _syncLiveUpdate(isPaused: !_engine.isRunning);
       } else {
         showTempoToast(
@@ -803,12 +861,23 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             ],
           ),
 
-          // Full-screen Impeller-Safe 3-2-1-GO Countdown Overlay
+          // Full-screen Impeller-Safe 3-2-1-GO Countdown Overlay with
+          // bottom-to-top Dither Wave reveal transition into live Workout UI
           if (_isCountingDown)
             Positioned.fill(
               child: _SessionCountdownOverlay(
                 workoutTitle: widget.workout.title,
-                onComplete: _startTimerTicking,
+                onRevealStart: () => _startTimerTicking(
+                  triggerIgnitionWave: false,
+                  keepOverlayMounted: true,
+                ),
+                onComplete: () {
+                  if (!_engine.isRunning) {
+                    _startTimerTicking(triggerIgnitionWave: false);
+                  } else if (mounted) {
+                    setState(() => _isCountingDown = false);
+                  }
+                },
                 onCancel: () => setState(() => _isCountingDown = false),
               ),
             ),
@@ -826,12 +895,15 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         ? 'In progress'
         : (_engine.hasStarted ? 'Paused' : 'Session timer');
 
-    return LiquidGlassSurface(
-      key: _sessionDeckKey,
+    return TempoDitherWaveCard(
+      controller: _commandDeckWaveController,
       borderRadius: 28,
-      blurEnabled: false,
-      padding: const EdgeInsets.all(18),
-      child: Column(
+      child: LiquidGlassSurface(
+        key: _sessionDeckKey,
+        borderRadius: 28,
+        blurEnabled: false,
+        padding: const EdgeInsets.all(18),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Top Metadata Row
@@ -1107,6 +1179,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -1116,8 +1189,9 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     required List<Exercise> exercises,
     required WorkoutCompletionGate completionGate,
   }) {
+    final Widget cardBody;
     if (activeIdx == null) {
-      return LiquidGlassSurface(
+      cardBody = LiquidGlassSurface(
         key: _spotlightCardKey,
         borderRadius: 26,
         blurEnabled: false,
@@ -1166,17 +1240,16 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           ],
         ),
       );
-    }
+    } else {
+      final ex = exercises[activeIdx];
+      final gate = _engine.canCheckExercise(activeIdx);
 
-    final ex = exercises[activeIdx];
-    final gate = _engine.canCheckExercise(activeIdx);
-
-    return LiquidGlassSurface(
-      key: _spotlightCardKey,
-      borderRadius: 26,
-      blurEnabled: false,
-      padding: const EdgeInsets.all(18),
-      child: Column(
+      cardBody = LiquidGlassSurface(
+        key: _spotlightCardKey,
+        borderRadius: 26,
+        blurEnabled: false,
+        padding: const EdgeInsets.all(18),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -1348,6 +1421,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           ),
         ],
       ),
+    );
+    }
+    return TempoDitherWaveCard(
+      controller: _spotlightWaveController,
+      borderRadius: 26,
+      child: cardBody,
     );
   }
 
@@ -1538,9 +1617,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
-        child: KeyedSubtree(
-          key: _bottomCtaKey,
-          child: gate.canComplete
+        child: TempoDitherWaveCard(
+          controller: _ctaUnlockWaveController,
+          borderRadius: 999,
+          child: KeyedSubtree(
+            key: _bottomCtaKey,
+            child: gate.canComplete
               ? TempoBouncyButton(
                   key: const ValueKey('workout_complete_cta'),
                   height: 54,
@@ -1607,6 +1689,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                     ],
                   ),
                 ),
+          ),
         ),
       ),
     );
@@ -1651,15 +1734,18 @@ class _OverviewMetric extends StatelessWidget {
   }
 }
 
-/// Impeller-safe frosted 3-2-1-GO countdown overlay (never wraps BackdropFilter
-/// inside FadeTransition/Opacity).
+/// Impeller-safe frosted 3-2-1-GO countdown overlay with a full-screen
+/// bottom-to-top multicolored Dither Wave wipe transition into live workout
+/// content (never wraps BackdropFilter inside FadeTransition/Opacity).
 class _SessionCountdownOverlay extends StatefulWidget {
   final String workoutTitle;
+  final VoidCallback? onRevealStart;
   final VoidCallback onComplete;
   final VoidCallback onCancel;
 
   const _SessionCountdownOverlay({
     required this.workoutTitle,
+    this.onRevealStart,
     required this.onComplete,
     required this.onCancel,
   });
@@ -1673,10 +1759,12 @@ class _SessionCountdownOverlayState extends State<_SessionCountdownOverlay>
     with TickerProviderStateMixin {
   late final AnimationController _beatController;
   late final AnimationController _revealController;
+  late final AnimationController _wipeController;
 
   /// Steps: 3 -> 2 -> 1 -> 0 ("GO")
   int _step = 3;
   bool _finished = false;
+  bool _isWiping = false;
 
   @override
   void initState() {
@@ -1685,6 +1773,13 @@ class _SessionCountdownOverlayState extends State<_SessionCountdownOverlay>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     )..forward();
+
+    _wipeController = AnimationController(
+      vsync: this,
+      duration: TempoAnimationSpeedService.instance.scale(
+        const Duration(milliseconds: 780),
+      ),
+    );
 
     _beatController = AnimationController(
       vsync: this,
@@ -1718,7 +1813,23 @@ class _SessionCountdownOverlayState extends State<_SessionCountdownOverlay>
   Future<void> _complete() async {
     if (_finished) return;
     _finished = true;
-    await _revealController.reverse();
+    final appearance = TempoAppearanceService.instance.value;
+    final reduced = appearance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
+
+    // Switch the underlying Workout screen live right before wiping up so the
+    // rising wave reveals active timers, Pause, and Live Burn underneath.
+    widget.onRevealStart?.call();
+
+    if (appearance.ditherWaves && !reduced) {
+      _wipeController.duration = TempoAnimationSpeedService.instance.scale(
+        const Duration(milliseconds: 780),
+      );
+      setState(() => _isWiping = true);
+      await _wipeController.forward(from: 0.0);
+    } else {
+      await _revealController.reverse();
+    }
     if (mounted) widget.onComplete();
   }
 
@@ -1736,6 +1847,7 @@ class _SessionCountdownOverlayState extends State<_SessionCountdownOverlay>
     WorkoutSoundService.instance.stop();
     _beatController.dispose();
     _revealController.dispose();
+    _wipeController.dispose();
     super.dispose();
   }
 
@@ -1874,11 +1986,34 @@ class _SessionCountdownOverlayState extends State<_SessionCountdownOverlay>
       ),
     );
 
-    if (!allowBlur) return body;
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: body,
+    final Widget frostedOverlay = allowBlur
+        ? ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              child: body,
+            ),
+          )
+        : body;
+
+    if (!_isWiping) return frostedOverlay;
+
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedBuilder(
+            animation: _wipeController,
+            builder: (context, child) => ClipPath(
+              clipper: TempoDitherWipeClipper(progress: _wipeController.value),
+              child: child,
+            ),
+            child: frostedOverlay,
+          ),
+          TempoDitherScreenWipe(
+            progress: _wipeController,
+            palette: TempoDitherWavePalette.workoutIgnite,
+          ),
+        ],
       ),
     );
   }

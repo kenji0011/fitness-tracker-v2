@@ -19,6 +19,7 @@ import '../widgets/ios_popover_menu.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/step_accuracy_warning_sheet.dart';
+import '../widgets/tempo_dither_wave_overlay.dart';
 import '../widgets/tempo_morph_calendar.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
@@ -65,6 +66,8 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
   final TempoRustDb _db = TempoRustDb.instance;
   final GlobalKey _moreButtonKey = GlobalKey();
   final GlobalKey _dateButtonKey = GlobalKey();
+  final TempoDitherWaveController _liveStepsWaveController =
+      TempoDitherWaveController();
 
   int _selectedTab = 0; // 0 = Latest, 1 = Week, 2 = M, 3 = Y
   late DateTime _anchorDate;
@@ -231,6 +234,12 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _liveStepsWaveController.dispose();
+    super.dispose();
+  }
+
   Future<void> _toggleLiveSteps(bool wantEnabled) async {
     final profileProvider = context.read<ActiveProfileProvider>();
     final pid = profileProvider.activeProfileId;
@@ -251,6 +260,11 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     setState(() => _liveStepsEnabled = res.enabled);
     profileProvider.notifyDataChanged();
     if (res.enabled) {
+      _liveStepsWaveController.trigger(
+        origin: const Offset(0.88, 0.50),
+        palette: TempoDitherWavePalette.liveCool,
+        duration: const Duration(milliseconds: 760),
+      );
       showTempoToast(context, 'Live step counter enabled');
     } else if (wantEnabled && res.deniedPermanently) {
       showTempoToast(
@@ -1274,46 +1288,50 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
                           const SizedBox(height: 14),
 
                           if (widget.kind == TempoMetricKind.steps) ...[
-                            AppleCard(
+                            TempoDitherWaveCard(
+                              controller: _liveStepsWaveController,
                               borderRadius: 24,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 14,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 32,
-                                    height: 32,
-                                    decoration: BoxDecoration(
-                                      color: _badgeColor,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.directions_walk_rounded,
-                                      color: Colors.white,
-                                      size: 17,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Text(
-                                      'Live step counter',
-                                      style: TextStyle(
-                                        color: c.textPrimary,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: -0.15,
+                              child: AppleCard(
+                                borderRadius: 24,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 14,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        color: _badgeColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.directions_walk_rounded,
+                                        color: Colors.white,
+                                        size: 17,
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  CupertinoSwitch(
-                                    activeTrackColor: c.accent,
-                                    value: _liveStepsEnabled,
-                                    onChanged: _toggleLiveSteps,
-                                  ),
-                                ],
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Text(
+                                        'Live step counter',
+                                        style: TextStyle(
+                                          color: c.textPrimary,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: -0.15,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    CupertinoSwitch(
+                                      activeTrackColor: c.accent,
+                                      value: _liveStepsEnabled,
+                                      onChanged: _toggleLiveSteps,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             const SizedBox(height: 14),

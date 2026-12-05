@@ -6,6 +6,7 @@ import 'package:jiggicons/jiggicons.dart';
 import '../theme/app_colors.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
+import '../widgets/tempo_dither_wave_overlay.dart';
 import '../widgets/tempo_jigg_icon.dart';
 import '../widgets/tempo_startup_splash.dart';
 import 'tempo_rust_db.dart';
@@ -251,16 +252,69 @@ class GoalCompletionService {
       backgroundColor: c.card,
       borderRadius: 28,
       showDragHandle: true,
-      builder: (ctx) {
-        final mc = AppColors.of(ctx);
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            22,
-            10,
-            22,
-            MediaQuery.paddingOf(ctx).bottom + 24,
-          ),
-          child: Column(
+      builder: (ctx) => _GoalCelebrationSheetBody(
+        events: events,
+        heroColor: heroColor,
+        title: title,
+        subtitle: subtitle,
+      ),
+    );
+  }
+}
+
+class _GoalCelebrationSheetBody extends StatefulWidget {
+  final List<GoalCompletionEvent> events;
+  final Color heroColor;
+  final String title;
+  final String subtitle;
+
+  const _GoalCelebrationSheetBody({
+    required this.events,
+    required this.heroColor,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  State<_GoalCelebrationSheetBody> createState() =>
+      _GoalCelebrationSheetBodyState();
+}
+
+class _GoalCelebrationSheetBodyState extends State<_GoalCelebrationSheetBody> {
+  final TempoDitherWaveController _waveController = TempoDitherWaveController();
+
+  @override
+  void dispose() {
+    _waveController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mc = AppColors.of(context);
+    final events = widget.events;
+    final isSingle = events.length == 1;
+    final primary = events.first;
+    final heroColor = widget.heroColor;
+    final title = widget.title;
+    final subtitle = widget.subtitle;
+
+    return TempoDitherWaveCard(
+      controller: _waveController,
+      borderRadius: 28,
+      autoTriggerOnMount: true,
+      autoTriggerOrigin: const Offset(0.5, 0.22),
+      autoTriggerPalette: TempoDitherWavePalette.fromAccent(heroColor),
+      autoTriggerDuration: const Duration(milliseconds: 900),
+      autoTriggerIntensity: 0.92,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          22,
+          10,
+          22,
+          MediaQuery.paddingOf(context).bottom + 24,
+        ),
+        child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -456,15 +510,14 @@ class GoalCompletionService {
                 backgroundColor: heroColor,
                 onPressed: () {
                   HapticFeedback.lightImpact();
-                  Navigator.of(ctx).pop();
+                  Navigator.of(context).pop();
                 },
                 child: const Text('Awesome'),
               ),
             ],
           ),
-        );
-      },
-    );
+        ),
+      );
   }
 }
 

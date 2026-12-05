@@ -15,6 +15,7 @@ import 'services/device_performance_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_provider.dart';
 import 'widgets/liquid_glass_surface.dart';
+import 'widgets/tempo_dither_wave_overlay.dart';
 import 'widgets/tempo_jigg_icon.dart';
 import 'widgets/tempo_startup_splash.dart';
 
@@ -39,6 +40,7 @@ Future<void> main() async {
     TempoJiggicons.prewarmCritical(),
     TempoLiquidShaderCache.load(),
     TempoLiquidShaderCache.loadFrostedFadeBlur(),
+    TempoDitherWaveShaderCache.load(),
   ]);
 
   // Prewarm secondary tab icons silently during the startup splash without blocking Frame 0.
