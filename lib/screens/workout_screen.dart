@@ -12,6 +12,7 @@ import '../services/active_profile_provider.dart';
 import '../services/animation_speed_service.dart';
 import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
+import '../widgets/bitchord_segmented_slider.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/tempo_morph_route.dart';
@@ -69,6 +70,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   late final Animation<double> _searchSizeAnim;
   late final Animation<double> _searchFadeAnim;
 
+  int _activeTab = 0; // 0 = Workouts, 1 = Journeys, 2 = Custom
   String _selectedCategory = 'All';
   String _searchQuery = '';
   bool _showSearch = false;
@@ -85,9 +87,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   late final List<WorkoutProgramGroup> _builtInPrograms =
       groupExerciseWorkouts(exerciseWorkouts);
   final Map<String, String> _selectedLevelByGroup = {};
-  late final Map<String, GlobalKey> _quickIconKeys = {
-    for (final q in _quickWorkouts) q.journeyId: GlobalKey(),
-  };
 
   static const List<_QuickWorkoutMeta> _quickWorkouts = [
     _QuickWorkoutMeta(
@@ -139,7 +138,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   static const List<String> _categories = [
     'All',
-    'Custom',
     'Chest',
     'Back',
     'Shoulders',
@@ -457,23 +455,16 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   }
 
   List<({WorkoutProgramGroup group, String? matchedLevel})>
-      get _filteredPrograms {
+      get _filteredBuiltInPrograms {
     final q = _searchQuery.trim().toLowerCase();
-    final combined = <WorkoutProgramGroup>[
-      ..._customWorkouts.map(WorkoutProgramGroup.custom),
-      ..._builtInPrograms,
-    ];
-
     final results = <({WorkoutProgramGroup group, String? matchedLevel})>[];
-    for (final group in combined) {
+    for (final group in _builtInPrograms) {
       if (!_matchesCategory(group, _selectedCategory)) continue;
       if (q.isEmpty) {
         results.add((group: group, matchedLevel: null));
         continue;
       }
 
-      // Check direct level match or individual exercise name match so cards
-      // automatically surface the matching difficulty variant!
       String? levelMatch;
       for (final v in group.variants) {
         if (v.level.toLowerCase().contains(q) ||
@@ -492,6 +483,23 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       }
     }
     return results;
+  }
+
+  List<WorkoutProgramGroup> get _customProgramGroups =>
+      _customWorkouts.map(WorkoutProgramGroup.custom).toList();
+
+  _QuickWorkoutMeta? get _activeJourneyMeta {
+    for (final q in _quickWorkouts) {
+      if (_journeyProgress[q.journeyId]?.isSelected == true) {
+        return q;
+      }
+    }
+    for (final q in _quickWorkouts) {
+      if ((_journeyProgress[q.journeyId]?.completedWorkoutsCount ?? 0) > 0) {
+        return q;
+      }
+    }
+    return null;
   }
 
   String _formatCompactDuration(int totalSec) {
@@ -644,10 +652,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final programs = _filteredPrograms;
+    final programs = _filteredBuiltInPrograms;
+    final customGroups = _customProgramGroups;
     final latestWorkout =
         _completedWorkouts.isNotEmpty ? _completedWorkouts.first : null;
-    final countLabel = '${programs.length}';
+    final activeJourney = _activeJourneyMeta;
 
     return Scaffold(
       backgroundColor: c.scaffold,
@@ -658,605 +667,710 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            const TempoSliverHeader(title: 'Workout'),
+            TempoSliverHeader(
+              title: 'Workout',
+              actions: [
+                if (_activeTab == 0)
+                  TempoHeaderAction(
+                    tooltip: _showSearch ? 'Close search' : 'Search workouts',
+                    icon: Icon(
+                      _showSearch
+                          ? CupertinoIcons.xmark
+                          : CupertinoIcons.search,
+                      size: 19,
+                      color: _showSearch ? c.accent : c.textPrimary,
+                    ),
+                    onPressed: _toggleSearch,
+                  ),
+                TempoHeaderAction(
+                  tooltip: 'Workout history',
+                  icon: Icon(
+                    CupertinoIcons.clock,
+                    size: 19,
+                    color: c.textPrimary,
+                  ),
+                  onPressed: _openHistorySheet,
+                ),
+              ],
+            ),
 
-            // 1. Quick-Start Activity Squircles (Mi Fitness / HyperOS 3 top row)
+            // 1. Unified Liquid Glass Segmented Switcher (Workouts | Journeys | Custom)
             SliverToBoxAdapter(
               child: Padding(
                 key: _journeysHintKey,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: _quickWorkouts.map((q) {
-                    final isActive =
-                        _journeyProgress[q.journeyId]?.isSelected == true;
-                    final iconKey = _quickIconKeys[q.journeyId]!;
-                    return Expanded(
-                      child: _QuickWorkoutTile(
-                        meta: q,
-                        iconKey: iconKey,
-                        isActive: isActive,
-                        onTap: () async {
-                          HapticFeedback.selectionClick();
-                          await pushTempoMorphRoute<void>(
-                            context: context,
-                            sourceKey: iconKey,
-                            sourceBorderRadius: 18,
-                            sourceColor: q.color,
-                            builder: (_) => FitnessJourneyDetailScreen(
-                              journeyId: q.journeyId,
-                              journeyName: q.journeyName,
-                              journeySubtitle: q.subtitle,
-                              thumbnailAsset: q.thumb,
-                              accentColor: q.color,
-                            ),
-                          );
-                          if (mounted) _loadProgress();
-                        },
-                      ),
-                    );
-                  }).toList(),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                child: BitChordSegmentedSlider(
+                  labels: const ['Workouts', 'Journeys', 'Custom'],
+                  selectedIndex: _activeTab,
+                  onChanged: (idx) {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _activeTab = idx;
+                      if (idx != 0 && _showSearch) {
+                        _showSearch = false;
+                        _searchFocus.unfocus();
+                        _searchCtrl.clear();
+                        _searchQuery = '';
+                        _searchAnimCtrl.reverse();
+                      }
+                    });
+                  },
                 ),
               ),
             ),
 
-            // 2. Compact & Minimal History Card
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              sliver: SliverToBoxAdapter(
-                child: RepaintBoundary(
-                  child: AppleCard(
-                    borderRadius: 22,
-                    onTap: _openHistorySheet,
-                    padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'History',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.25,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'All',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(width: 2),
-                            Icon(
-                              CupertinoIcons.chevron_right,
-                              size: 13,
-                              color: c.textTertiary,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        if (latestWorkout != null)
-                          _HistoryRowContent(
-                            item: latestWorkout,
-                            formattedDuration: _formatCompactDuration(
-                              latestWorkout.actualDurationSec,
-                            ),
-                            trailingMeta: _completedWorkouts.length == 1
-                                ? '1 session'
-                                : '${_completedWorkouts.length} sessions',
-                          )
-                        else
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+            // 2. Tab-Specific Body
+            if (_activeTab == 0) ...[
+              // Compact History Card
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                sliver: SliverToBoxAdapter(
+                  child: RepaintBoundary(
+                    child: AppleCard(
+                      borderRadius: 22,
+                      onTap: _openHistorySheet,
+                      padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
                             children: [
-                              Text(
-                                'No workouts yet',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Complete a session below to start logging',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // 3. Redesigned Workouts Header + Collapsible Search + Tempo Orange Category Chips
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
+                              Expanded(
                                 child: Text(
-                                  'Workouts',
+                                  'History',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: c.textPrimary,
-                                    fontSize: 20,
+                                    fontSize: 16.5,
                                     fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.35,
+                                    letterSpacing: -0.25,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 7),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2.5,
+                              const SizedBox(width: 8),
+                              Text(
+                                'All',
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: c.searchBg,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  countLabel,
-                                  style: TextStyle(
-                                    color: c.textSecondary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                CupertinoIcons.chevron_right,
+                                size: 13,
+                                color: c.textTertiary,
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Builder(
-                          builder: (btnCtx) => TempoLiquidButton(
-                            key: _customWorkoutHintKey,
-                            primary: false,
-                            height: 36,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 13,
-                              vertical: 0,
-                            ),
-                            onPressed: () => _openCustomBuilder(
-                              sourceContext: btnCtx,
-                              sourceBorderRadius: 999,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
+                          const SizedBox(height: 10),
+                          if (latestWorkout != null)
+                            _HistoryRowContent(
+                              item: latestWorkout,
+                              formattedDuration: _formatCompactDuration(
+                                latestWorkout.actualDurationSec,
+                              ),
+                              trailingMeta: _completedWorkouts.length == 1
+                                  ? '1 session'
+                                  : '${_completedWorkouts.length} sessions',
+                            )
+                          else
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  CupertinoIcons.add,
-                                  size: 14,
-                                  color: c.accent,
-                                ),
-                                const SizedBox(width: 5),
                                 Text(
-                                  'Custom',
+                                  'No workouts yet',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: c.textPrimary,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Complete a session below to start logging',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Collapsible Search + Muscle Group Filter Chips
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRect(
+                        child: SizeTransition(
+                          sizeFactor: _searchSizeAnim,
+                          axisAlignment: -1.0,
+                          child: FadeTransition(
+                            opacity: _searchFadeAnim,
+                            child: ScaleTransition(
+                              scale: Tween<double>(begin: 0.94, end: 1.0)
+                                  .animate(_searchSizeAnim),
+                              alignment: Alignment.topRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Container(
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: c.searchBg,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: c.isDark
+                                          ? Colors.white.withValues(alpha: 0.08)
+                                          : Colors.black.withValues(alpha: 0.06),
+                                    ),
+                                  ),
+                                  child: TextField(
+                                    controller: _searchCtrl,
+                                    focusNode: _searchFocus,
+                                    onChanged: (v) =>
+                                        setState(() => _searchQuery = v),
+                                    textAlignVertical: TextAlignVertical.center,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 15,
+                                    ),
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      filled: false,
+                                      border: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      prefixIcon: Icon(
+                                        CupertinoIcons.search,
+                                        color: c.textTertiary,
+                                        size: 17,
+                                      ),
+                                      suffixIcon: _searchQuery.isNotEmpty
+                                          ? GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                _searchCtrl.clear();
+                                                setState(
+                                                  () => _searchQuery = '',
+                                                );
+                                              },
+                                              child: Icon(
+                                                CupertinoIcons
+                                                    .xmark_circle_fill,
+                                                color: c.textTertiary,
+                                                size: 17,
+                                              ),
+                                            )
+                                          : null,
+                                      hintText:
+                                          'Search muscles, exercises, or level...',
+                                      hintStyle: TextStyle(
+                                        color: c.textTertiary,
+                                        fontSize: 14.5,
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: 36,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _categories.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (_, idx) {
+                            final cat = _categories[idx];
+                            final selected = cat == _selectedCategory;
+                            return GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _selectedCategory = cat);
+                              },
+                              child: AnimatedContainer(
+                                duration: TempoAnimationSpeedService.instance
+                                    .scale(const Duration(milliseconds: 190)),
+                                curve: Curves.easeOutCubic,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 15,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected ? c.accent : c.card,
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: selected ? c.accent : c.cardBorder,
+                                  ),
+                                ),
+                                child: Text(
+                                  cat,
+                                  style: TextStyle(
+                                    color: selected
+                                        ? Colors.white
+                                        : c.textPrimary,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        TempoGlassCircleButton(
-                          size: 38,
-                          tooltip:
-                              _showSearch ? 'Close search' : 'Search workouts',
-                          tintColor: _showSearch ? c.accent : null,
-                          onPressed: _toggleSearch,
-                          icon: AnimatedSwitcher(
-                            duration: TempoAnimationSpeedService.instance.scale(
-                              const Duration(milliseconds: 180),
-                            ),
-                            transitionBuilder: (child, anim) => ScaleTransition(
-                              scale: anim,
-                              child: FadeTransition(
-                                opacity: anim,
-                                child: child,
                               ),
-                            ),
-                            child: Icon(
-                              _showSearch
-                                  ? CupertinoIcons.xmark
-                                  : CupertinoIcons.search,
-                              key: ValueKey<bool>(_showSearch),
-                              size: 17,
-                              color: _showSearch ? c.accent : c.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    ClipRect(
-                      child: SizeTransition(
-                        sizeFactor: _searchSizeAnim,
-                        axisAlignment: -1.0,
-                        child: FadeTransition(
-                          opacity: _searchFadeAnim,
-                          child: ScaleTransition(
-                            scale: Tween<double>(begin: 0.94, end: 1.0)
-                                .animate(_searchSizeAnim),
-                            alignment: Alignment.topRight,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 10),
-                              child: Container(
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: c.searchBg,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: c.isDark
-                                        ? Colors.white.withValues(alpha: 0.08)
-                                        : Colors.black.withValues(alpha: 0.06),
-                                  ),
-                                ),
-                                child: TextField(
-                                  controller: _searchCtrl,
-                                  focusNode: _searchFocus,
-                                  onChanged: (v) =>
-                                      setState(() => _searchQuery = v),
-                                  textAlignVertical: TextAlignVertical.center,
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 15,
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    filled: false,
-                                    border: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    prefixIcon: Icon(
-                                      CupertinoIcons.search,
-                                      color: c.textTertiary,
-                                      size: 17,
-                                    ),
-                                    suffixIcon: _searchQuery.isNotEmpty
-                                        ? GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTap: () {
-                                              HapticFeedback.selectionClick();
-                                              _searchCtrl.clear();
-                                              setState(() => _searchQuery = '');
-                                            },
-                                            child: Icon(
-                                              CupertinoIcons.xmark_circle_fill,
-                                              color: c.textTertiary,
-                                              size: 17,
-                                            ),
-                                          )
-                                        : null,
-                                    hintText: 'Search muscles, exercises, or level...',
-                                    hintStyle: TextStyle(
-                                      color: c.textTertiary,
-                                      fontSize: 14.5,
-                                    ),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 11,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 36,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _categories.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 8),
-                        itemBuilder: (_, idx) {
-                          final cat = _categories[idx];
-                          final selected = cat == _selectedCategory;
-                          final showCustomCount =
-                              cat == 'Custom' && _customWorkouts.isNotEmpty;
-                          return GestureDetector(
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _selectedCategory = cat);
-                            },
-                            child: AnimatedContainer(
-                              duration: TempoAnimationSpeedService.instance.scale(
-                                const Duration(milliseconds: 190),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Built-in Workout Program Cards
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                sliver: programs.isEmpty
+                    ? SliverToBoxAdapter(
+                        child: AppleCard(
+                          borderRadius: 22,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 18),
+                              child: Text(
+                                'No workouts match your filter.',
+                                style: TextStyle(color: c.textSecondary),
                               ),
-                              curve: Curves.easeOutCubic,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 15,
-                                vertical: 7,
-                              ),
-                              decoration: BoxDecoration(
-                                color: selected ? c.accent : c.card,
-                                borderRadius: BorderRadius.circular(99),
-                                border: Border.all(
-                                  color: selected ? c.accent : c.cardBorder,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    cat,
-                                    style: TextStyle(
-                                      color: selected
-                                          ? Colors.white
-                                          : c.textPrimary,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                            ),
+                          ),
+                        ),
+                      )
+                    : SliverList.separated(
+                        itemCount: programs.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (ctx, i) {
+                          final entry = programs[i];
+                          final group = entry.group;
+                          final activeWorkout = group.resolveVariant(
+                            selectedLevel: _selectedLevelByGroup[group.groupId],
+                            preferredLevelOverride: entry.matchedLevel,
+                          );
+                          return Builder(
+                            builder: (cardCtx) => WorkoutProgramCard(
+                              key: ValueKey<String>(group.groupId),
+                              group: group,
+                              activeWorkout: activeWorkout,
+                              completedWorkoutIds: _completedWorkoutIds,
+                              onSelectLevel: (level) {
+                                setState(() {
+                                  _selectedLevelByGroup[group.groupId] = level;
+                                });
+                              },
+                              onTap: () async {
+                                HapticFeedback.selectionClick();
+                                await pushTempoMorphRoute<void>(
+                                  context: context,
+                                  sourceContext: cardCtx,
+                                  sourceBorderRadius: 20,
+                                  builder: (_) => WorkoutDetailScreen(
+                                    workout: activeWorkout,
                                   ),
-                                  if (showCustomCount) ...[
-                                    const SizedBox(width: 5),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 5.5,
-                                        vertical: 1,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: selected
-                                            ? Colors.white.withValues(alpha: 0.24)
-                                            : c.accent.withValues(
-                                                alpha: c.isDark ? 0.22 : 0.14,
-                                              ),
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
-                                      child: Text(
-                                        '${_customWorkouts.length}',
-                                        style: TextStyle(
-                                          color: selected
-                                              ? Colors.white
-                                              : c.accent,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
+                                );
+                                if (mounted) _loadProgress();
+                              },
                             ),
                           );
                         },
                       ),
-                    ),
-                  ],
-                ),
               ),
-            ),
+            ] else if (_activeTab == 1) ...[
+              // Tab 1: Guided Journeys (1-tap Resume + Clean Journey Cards)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                sliver: SliverList.list(
+                  children: [
+                    if (activeJourney != null) ...[
+                      _buildActiveJourneyResumeCard(c, activeJourney),
+                      const SizedBox(height: 14),
+                    ],
+                    ..._quickWorkouts.map((q) {
+                      final prog = _journeyProgress[q.journeyId];
+                      final total = getJourneyWorkouts(q.journeyId).length;
+                      final done = prog?.completedWorkoutsCount ?? 0;
+                      final pct = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+                      final isSelected = prog?.isSelected == true;
 
-            // 4. Grouped Editorial Workout Program Cards List
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
-              sliver: programs.isEmpty
-                  ? SliverToBoxAdapter(
-                      child: AppleCard(
-                        borderRadius: 22,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  _selectedCategory == 'Custom'
-                                      ? 'No custom routines yet.'
-                                      : 'No workouts match your filter.',
-                                  style: TextStyle(color: c.textSecondary),
-                                ),
-                                if (_selectedCategory == 'Custom') ...[
-                                  const SizedBox(height: 10),
-                                  FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: c.accent,
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(999),
-                                      ),
-                                    ),
-                                    onPressed: () => _openCustomBuilder(),
-                                    icon: const Icon(CupertinoIcons.add, size: 16),
-                                    label: const Text(
-                                      'Create custom workout',
-                                      style: TextStyle(fontWeight: FontWeight.w700),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  : SliverList.separated(
-                      itemCount: programs.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
-                      itemBuilder: (ctx, i) {
-                        final entry = programs[i];
-                        final group = entry.group;
-                        final activeWorkout = group.resolveVariant(
-                          selectedLevel: _selectedLevelByGroup[group.groupId],
-                          preferredLevelOverride: entry.matchedLevel,
-                        );
-                        return Builder(
-                          builder: (cardCtx) => WorkoutProgramCard(
-                            key: ValueKey<String>(group.groupId),
-                            group: group,
-                            activeWorkout: activeWorkout,
-                            completedWorkoutIds: _completedWorkoutIds,
-                            onSelectLevel: (level) {
-                              setState(() {
-                                _selectedLevelByGroup[group.groupId] = level;
-                              });
-                            },
-                            onManageCustom: group.isCustom
-                                ? () => _showCustomWorkoutActions(activeWorkout)
-                                : null,
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Builder(
+                          builder: (cardCtx) => AppleCard(
+                            borderRadius: 22,
+                            padding: const EdgeInsets.all(16),
                             onTap: () async {
                               HapticFeedback.selectionClick();
                               await pushTempoMorphRoute<void>(
                                 context: context,
                                 sourceContext: cardCtx,
-                                sourceBorderRadius: 20,
-                                builder: (_) =>
-                                    WorkoutDetailScreen(workout: activeWorkout),
+                                sourceBorderRadius: 22,
+                                builder: (_) => FitnessJourneyDetailScreen(
+                                  journeyId: q.journeyId,
+                                  journeyName: q.journeyName,
+                                  journeySubtitle: q.subtitle,
+                                  thumbnailAsset: q.thumb,
+                                  accentColor: q.color,
+                                ),
                               );
                               if (mounted) _loadProgress();
                             },
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 52,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                    color: q.color,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Icon(
+                                    q.icon,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              q.journeyName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: c.textPrimary,
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: -0.25,
+                                              ),
+                                            ),
+                                          ),
+                                          if (isSelected)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 2.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: c.accent.withValues(
+                                                  alpha:
+                                                      c.isDark ? 0.22 : 0.13,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                'Active',
+                                                style: TextStyle(
+                                                  color: c.accent,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        q.subtitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: c.textSecondary,
+                                          fontSize: 12.8,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              child: LinearProgressIndicator(
+                                                value: pct,
+                                                minHeight: 5,
+                                                backgroundColor: q.color
+                                                    .withValues(
+                                                  alpha: c.isDark ? 0.20 : 0.14,
+                                                ),
+                                                valueColor:
+                                                    AlwaysStoppedAnimation(
+                                                  q.color,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            '$done/$total',
+                                            style: TextStyle(
+                                              color: c.textTertiary,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+              ),
+            ] else ...[
+              // Tab 2: Custom Routines
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                sliver: SliverList.list(
+                  children: [
+                    Builder(
+                      builder: (btnCtx) => TempoBouncyButton(
+                        key: _customWorkoutHintKey,
+                        height: 52,
+                        onPressed: () => _openCustomBuilder(
+                          sourceContext: btnCtx,
+                          sourceBorderRadius: 999,
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              CupertinoIcons.add,
+                              size: 18,
+                              color: Colors.white,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Create Custom Workout',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (customGroups.isEmpty)
+                      AppleCard(
+                        borderRadius: 22,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 28,
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              CupertinoIcons.slider_horizontal_3,
+                              size: 32,
+                              color: c.textTertiary,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'No custom routines yet',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Combine your favorite exercises from Tempo’s offline library into your own routine.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...customGroups.map((group) {
+                        final activeWorkout = group.variants.first;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Builder(
+                            builder: (cardCtx) => WorkoutProgramCard(
+                              key: ValueKey<String>(group.groupId),
+                              group: group,
+                              activeWorkout: activeWorkout,
+                              completedWorkoutIds: _completedWorkoutIds,
+                              onSelectLevel: (_) {},
+                              onManageCustom: () =>
+                                  _showCustomWorkoutActions(activeWorkout),
+                              onTap: () async {
+                                HapticFeedback.selectionClick();
+                                await pushTempoMorphRoute<void>(
+                                  context: context,
+                                  sourceContext: cardCtx,
+                                  sourceBorderRadius: 20,
+                                  builder: (_) => WorkoutDetailScreen(
+                                    workout: activeWorkout,
+                                  ),
+                                );
+                                if (mounted) _loadProgress();
+                              },
+                            ),
                           ),
                         );
-                      },
-                    ),
-            ),
+                      }),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
-}
 
-/// Tactile vibrant squircle activity launcher matching the Mi Fitness top bar,
-/// engineered with a dedicated full-size 56×56 `RepaintBoundary` anchor and
-/// `activeTempoMorphAnchorKey` zero-ghosting suppression so tapping HIIT Burn,
-/// Strength, Cardio, Endurance, or Mobility launches and docks like a native
-/// HyperOS 4 / iOS 26 app icon.
-class _QuickWorkoutTile extends StatefulWidget {
-  final _QuickWorkoutMeta meta;
-  final GlobalKey iconKey;
-  final bool isActive;
-  final VoidCallback onTap;
+  Widget _buildActiveJourneyResumeCard(AppColors c, _QuickWorkoutMeta meta) {
+    final workouts = getJourneyWorkouts(meta.journeyId);
+    final prog = _journeyProgress[meta.journeyId];
+    final nextWorkout = workouts.isEmpty
+        ? null
+        : workouts.firstWhere(
+            (w) => !_completedWorkoutIds.contains(w.id),
+            orElse: () => workouts.first,
+          );
+    final done = prog?.completedWorkoutsCount ?? 0;
+    final total = workouts.length;
 
-  const _QuickWorkoutTile({
-    required this.meta,
-    required this.iconKey,
-    required this.isActive,
-    required this.onTap,
-  });
-
-  @override
-  State<_QuickWorkoutTile> createState() => _QuickWorkoutTileState();
-}
-
-class _QuickWorkoutTileState extends State<_QuickWorkoutTile> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Dedicated unscaled 56×56 squircle slot: keeps exact resting bounds
-          // for crisp GPU snapshots and hides cleanly during morph flight (zero ghost).
-          SizedBox.square(
-            dimension: 56,
-            child: AnimatedBuilder(
-              animation: activeTempoMorphAnchorKey,
-              builder: (_, __) {
-                final isFlying = identical(
-                  activeTempoMorphAnchorKey.value,
-                  widget.iconKey,
-                );
-                if (isFlying) {
-                  return const SizedBox.square(dimension: 56);
-                }
-                return RepaintBoundary(
-                  key: widget.iconKey,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 110),
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: _pressed
-                          ? Color.lerp(widget.meta.color, Colors.black, 0.10)
-                          : widget.meta.color,
-                      borderRadius: BorderRadius.circular(18),
-                      border: widget.isActive
-                          ? Border.all(color: c.textPrimary, width: 2)
-                          : null,
-                    ),
-                    child: AnimatedScale(
-                      scale: _pressed ? 0.88 : 1.0,
-                      duration: const Duration(milliseconds: 110),
-                      curve: Curves.easeOutCubic,
-                      child: Icon(
-                        widget.meta.icon,
-                        color: Colors.white,
-                        size: 28,
-                      ),
+    return Builder(
+      builder: (cardCtx) => LiquidGlassSurface(
+        borderRadius: 24,
+        blurEnabled: false,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.accent.withValues(alpha: c.isDark ? 0.22 : 0.13),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'CONTINUE JOURNEY',
+                    style: TextStyle(
+                      color: c.accent,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
                     ),
                   ),
-                );
-              },
+                ),
+                const Spacer(),
+                Text(
+                  '$done of $total completed',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Text(
-              widget.meta.shortLabel,
+            const SizedBox(height: 10),
+            Text(
+              nextWorkout?.title ?? meta.journeyName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
               style: TextStyle(
                 color: c.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontSize: 17.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 2),
+            Text(
+              '${meta.journeyName}  ${nextWorkout?.duration ?? ""}',
+              style: TextStyle(
+                color: c.textSecondary,
+                fontSize: 13,
+              ),
+            ),
+            if (nextWorkout != null) ...[
+              const SizedBox(height: 14),
+              TempoBouncyButton(
+                height: 48,
+                onPressed: () async {
+                  HapticFeedback.mediumImpact();
+                  await pushTempoMorphRoute<void>(
+                    context: context,
+                    sourceContext: cardCtx,
+                    sourceBorderRadius: 24,
+                    builder: (_) => WorkoutDetailScreen(workout: nextWorkout),
+                  );
+                  if (mounted) _loadProgress();
+                },
+                child: const Text(
+                  'Start Next Workout',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

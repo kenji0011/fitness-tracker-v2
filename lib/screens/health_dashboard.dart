@@ -21,7 +21,7 @@ import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
 import '../widgets/bmi_detail_popup.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/oval_activity_rings.dart';
+import '../widgets/circular_activity_rings.dart';
 import '../widgets/reorderable_summary_grid.dart';
 import '../widgets/tempo_jigg_icon.dart';
 import '../widgets/tempo_dither_wave_overlay.dart';
@@ -516,7 +516,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                           child: KeyedSubtree(
                             key: _ovalRingsHintKey,
                             child: RepaintBoundary(
-                              child: OvalActivityRings(
+                              child: CircularActivityRings(
                                 size: 242,
                                 caloriesProgress: calProgress,
                                 stepsProgress: stepProgress,
@@ -542,6 +542,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                             children: [
                               Expanded(
                                 child: _RingMetricColumn(
+                                  icon: CupertinoIcons.flame_fill,
                                   accentColor: const Color(0xFFF36432),
                                   title: 'Calories',
                                   value: NumberFormat('#,###')
@@ -557,15 +558,10 @@ class _HealthDashboardState extends State<HealthDashboard>
                                   ),
                                 ),
                               ),
-                              Container(
-                                width: 1,
-                                height: 50,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 6),
-                                color: c.divider,
-                              ),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: _RingMetricColumn(
+                                  icon: Icons.directions_walk_rounded,
                                   accentColor: const Color(0xFF93DC2A),
                                   title: 'Steps',
                                   value:
@@ -583,15 +579,10 @@ class _HealthDashboardState extends State<HealthDashboard>
                                       : _enableStepsTracking(),
                                 ),
                               ),
-                              Container(
-                                width: 1,
-                                height: 50,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 6),
-                                color: c.divider,
-                              ),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: _RingMetricColumn(
+                                  icon: CupertinoIcons.clock_fill,
                                   accentColor: const Color(0xFF56B7FF),
                                   title: 'Activity',
                                   value: '${today.minutes}',
@@ -611,21 +602,21 @@ class _HealthDashboardState extends State<HealthDashboard>
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             child: Divider(height: 1, color: c.divider),
                           ),
-                            // Clean Streak-only footer
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: widget.onSwitchToProgress,
-                              child: Row(
-                                children: [
-                                  Text(
-                                    'Streak',
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                          // Clean Streak-only footer
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: widget.onSwitchToProgress,
+                            child: Row(
+                              children: [
+                                Text(
+                                  'Streak',
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
                                   ),
-                                  const Spacer(),
+                                ),
+                                const Spacer(),
                                 Text(
                                   '${_summary?.currentStreak ?? 0} ${(_summary?.currentStreak ?? 0) == 1 ? 'day' : 'days'}',
                                   style: TextStyle(
@@ -637,12 +628,6 @@ class _HealthDashboardState extends State<HealthDashboard>
                                       FontFeature.tabularFigures(),
                                     ],
                                   ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  CupertinoIcons.chevron_right,
-                                  size: 14,
-                                  color: c.textTertiary,
                                 ),
                               ],
                             ),
@@ -976,6 +961,7 @@ class _HealthDashboardState extends State<HealthDashboard>
 }
 
 class _RingMetricColumn extends StatelessWidget {
+  final IconData icon;
   final Color accentColor;
   final String title;
   final String value;
@@ -985,6 +971,7 @@ class _RingMetricColumn extends StatelessWidget {
   final void Function(BuildContext columnContext) onTap;
 
   const _RingMetricColumn({
+    required this.icon,
     required this.accentColor,
     required this.title,
     required this.value,
@@ -1014,15 +1001,12 @@ class _RingMetricColumn extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: accentColor,
-                    shape: BoxShape.circle,
-                  ),
+                Icon(
+                  icon,
+                  size: 14,
+                  color: accentColor,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Flexible(
                   child: Text(
                     title,
@@ -1037,7 +1021,7 @@ class _RingMetricColumn extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             Text(
               value,
               maxLines: 1,
@@ -1050,22 +1034,7 @@ class _RingMetricColumn extends StatelessWidget {
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: progress.clamp(0.0, 1.0)),
-                duration: const Duration(milliseconds: 520),
-                curve: Curves.easeOutCubic,
-                builder: (_, v, __) => LinearProgressIndicator(
-                  value: v,
-                  minHeight: 3,
-                  backgroundColor: c.divider,
-                  valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-                ),
-              ),
-            ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 3),
             if (progress >= 1.0)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -1104,7 +1073,7 @@ class _RingMetricColumn extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: c.textTertiary,
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -1182,8 +1151,8 @@ class _HealthGridTile extends StatelessWidget {
                         : null,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 3.5,
+                        horizontal: 10,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: badgeColor.withValues(
@@ -1191,32 +1160,15 @@ class _HealthGridTile extends StatelessWidget {
                         ),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            trailingPill!,
-                            style: TextStyle(
-                              color: badgeColor,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            CupertinoIcons.chevron_right,
-                            size: 10,
-                            color: badgeColor,
-                          ),
-                        ],
+                      child: Text(
+                        trailingPill!,
+                        style: TextStyle(
+                          color: badgeColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  )
-                else
-                  Icon(
-                    CupertinoIcons.chevron_right,
-                    size: 14,
-                    color: c.textTertiary,
                   ),
               ],
             ),

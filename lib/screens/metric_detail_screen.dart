@@ -852,6 +852,7 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                const SizedBox(width: 20),
                                 Flexible(
                                   child: Text(
                                     DateFormat('MMMM d, yyyy')
@@ -956,31 +957,6 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
                                         ),
                                       ),
                                     ),
-                                    if (_showProgressBar && goalVal > 0)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: _badgeColor.withValues(
-                                            alpha: c.isDark ? 0.18 : 0.13,
-                                          ),
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                        ),
-                                        child: Text(
-                                          '$goalPct%',
-                                          style: TextStyle(
-                                            color: _badgeColor,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
                                   ],
                                 ),
                                 const SizedBox(height: 20),

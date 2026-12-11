@@ -1165,6 +1165,16 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
     final latestDate = _latestRecordedDate;
     final comparison = _comparisonDelta(currentHrs);
     final windowPts = _windowPoints;
+    final avgHrs = windowPts.isNotEmpty
+        ? windowPts.fold<double>(0.0, (sum, p) => sum + p.value) /
+            windowPts.length
+        : 0.0;
+    final avgRangeLabel = switch (_selectedTab) {
+      1 => '7-day',
+      2 => '30-day',
+      3 => '12-month',
+      _ => 'All time',
+    };
     final goalPct = currentHrs > 0
         ? ((currentHrs / _goalHours) * 100).round().clamp(0, 150)
         : 0;
@@ -1484,6 +1494,15 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
                           ),
                           const SizedBox(height: 14),
 
+                          // Card 1B: Average sleep (inspired by clean bar + insight layout)
+                          _buildAverageSleepCard(
+                            c: c,
+                            avgHrs: avgHrs,
+                            rangeLabel: avgRangeLabel,
+                            points: windowPts,
+                          ),
+                          const SizedBox(height: 14),
+
                           // Card 2: Sleep quality & target
                           AppleCard(
                             borderRadius: 24,
@@ -1725,6 +1744,230 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildAverageSleepCard({
+    required AppColors c,
+    required double avgHrs,
+    required String rangeLabel,
+    required List<BodyMetricPoint> points,
+  }) {
+    final hasData = avgHrs > 0 && points.isNotEmpty;
+    final diffFromGoal = avgHrs - _goalHours;
+    final IconData insightIcon;
+    final String insightText;
+    if (!hasData) {
+      insightIcon = CupertinoIcons.moon_stars;
+      insightText = 'Log nightly sleep to see your $rangeLabel average';
+    } else if (diffFromGoal.abs() < 0.05) {
+      insightIcon = CupertinoIcons.checkmark_alt;
+      insightText =
+          'Right on your ${_goalHours.toStringAsFixed(1)} hr daily goal';
+    } else if (diffFromGoal > 0) {
+      insightIcon = CupertinoIcons.arrow_up;
+      insightText =
+          '${diffFromGoal.toStringAsFixed(1)} hrs above your ${_goalHours.toStringAsFixed(1)} hr goal';
+    } else {
+      insightIcon = CupertinoIcons.arrow_down;
+      insightText =
+          '${diffFromGoal.abs().toStringAsFixed(1)} hrs below your ${_goalHours.toStringAsFixed(1)} hr goal';
+    }
+
+    final recentBars =
+        points.length > 7 ? points.sublist(points.length - 7) : points;
+    final peakLogged = recentBars.fold<double>(
+      8.0,
+      (m, p) => p.value > m ? p.value : m,
+    );
+    final goalCeiling = _goalHours + 1.5;
+    final maxBarHrs = peakLogged > goalCeiling ? peakLogged : goalCeiling;
+
+    return AppleCard(
+      borderRadius: 24,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const _PurpleCircleBadge(
+                icon: CupertinoIcons.chart_bar_fill,
+                color: _sleepPurple,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Average sleep',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              Text(
+                rangeLabel,
+                style: TextStyle(
+                  color: c.textTertiary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                'Average',
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                hasData ? avgHrs.toStringAsFixed(1) : '--',
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.9,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                'hrs',
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              if (hasData)
+                Text(
+                  _sleepLevel(avgHrs),
+                  style: const TextStyle(
+                    color: _sleepPurple,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: _sleepPurple.withValues(alpha: c.isDark ? 0.16 : 0.09),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(insightIcon, size: 13.5, color: _sleepPurple),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    insightText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _sleepPurple,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (recentBars.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 108,
+              child: LayoutBuilder(
+                builder: (_, constraints) {
+                  const chartH = 82.0;
+                  final goalBottom =
+                      ((_goalHours / maxBarHrs).clamp(0.0, 1.0)) * chartH;
+                  return Stack(
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 24 + goalBottom,
+                        child: Container(
+                          height: 1,
+                          color: _sleepPurple.withValues(
+                            alpha: c.isDark ? 0.28 : 0.22,
+                          ),
+                        ),
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: recentBars.map((pt) {
+                          final frac =
+                              (pt.value / maxBarHrs).clamp(0.08, 1.0);
+                          final barH = frac * chartH;
+                          final dt = pt.recordedAt.toLocal();
+                          return Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(begin: 0, end: barH),
+                                  duration: const Duration(milliseconds: 420),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (_, h, __) => Container(
+                                    width: 18,
+                                    height: h,
+                                    decoration: BoxDecoration(
+                                      color: _sleepPurple.withValues(
+                                        alpha: pt.value >= _goalHours
+                                            ? 0.95
+                                            : 0.62,
+                                      ),
+                                      borderRadius:
+                                          const BorderRadius.vertical(
+                                        top: Radius.circular(6),
+                                        bottom: Radius.circular(3),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '${dt.month}/${dt.day}',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    color: c.textTertiary,
+                                    fontSize: 10.5,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

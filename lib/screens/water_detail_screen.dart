@@ -139,48 +139,6 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
     return upTo.where((e) => !e.date.isBefore(start)).toList();
   }
 
-  Future<void> _quickAddWater(int ml) async {
-    final provider = context.read<ActiveProfileProvider>();
-    final pid = provider.activeProfileId;
-    if (pid == null) return;
-    HapticFeedback.lightImpact();
-    _dropController.play();
-
-    final now = DateTime.now();
-    final recorded = DateTime(
-      _anchorDate.year,
-      _anchorDate.month,
-      _anchorDate.day,
-      now.hour,
-      now.minute,
-      now.second,
-    );
-    try {
-      await _db.logBodyMetric(
-        profileId: pid,
-        metricType: 'water',
-        value: ml.toDouble(),
-        recordedAt: recorded,
-      );
-      provider.notifyDataChanged();
-      await _load(showLoading: false);
-      if (mounted) {
-        showTempoToast(context, '+$ml ml logged');
-        if (_dayKey(recorded) == TempoRustDb.todayKey()) {
-          await GoalCompletionService.instance.checkAndCelebrate(
-            context,
-            profileId: pid,
-          );
-        }
-      }
-    } catch (e) {
-      debugPrint('Failed to log water intake: $e');
-      if (mounted) {
-        showTempoToast(context, 'Could not save water intake', isError: true);
-      }
-    }
-  }
-
   Future<void> _pickAnchorDate() async {
     HapticFeedback.selectionClick();
     final recordedKeys = _allPoints
@@ -1144,40 +1102,6 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 18),
-                                Row(
-                                  children: [
-                                    for (final ml in [250, 500, 750]) ...[
-                                      if (ml != 250) const SizedBox(width: 8),
-                                      Expanded(
-                                        child: FilledButton.tonal(
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor: _waterBlue
-                                                .withValues(
-                                                    alpha:
-                                                        c.isDark ? 0.18 : 0.12),
-                                            foregroundColor: _waterBlue,
-                                            padding: const EdgeInsets.symmetric(
-                                              vertical: 11,
-                                            ),
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(14),
-                                            ),
-                                          ),
-                                          onPressed: () => _quickAddWater(ml),
-                                          child: Text(
-                                            '+$ml ml',
-                                            style: const TextStyle(
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
                                 ),
                                 AnimatedSize(
                                   duration: const Duration(milliseconds: 280),

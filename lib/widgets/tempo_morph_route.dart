@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../services/animation_speed_service.dart';
 import '../services/appearance_service.dart';
@@ -304,6 +305,12 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
   bool _scheduledPageSnapshotRetry = false;
   bool _attachedStatusListener = false;
   bool _routeDisposed = false;
+
+  // Native Android 14+ Predictive Back live peek state
+  PredictiveBackEvent? _pbStartEvent;
+  PredictiveBackEvent? _pbCurrentEvent;
+  double _pbCommittedProgress = 0.0;
+  bool _pbCommitting = false;
 
   /// Exposes the most recently painted morph container rect for geometry tests.
   @visibleForTesting
@@ -834,6 +841,16 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
     );
   }
 
+  void _commitPredictiveBack(double committedProgress) {
+    _pbCommittedProgress = committedProgress.clamp(0.0, 1.0);
+    _pbCommitting = true;
+    _ensurePageSnapshotCaptured();
+    controller?.reverseDuration = TempoAnimationSpeedService.instance.scale(
+      const Duration(milliseconds: 220),
+    );
+    handleCommitBackGesture();
+  }
+
   @override
   Widget buildTransitions(
     BuildContext context,
@@ -848,46 +865,162 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
     final c = AppColors.of(context);
     final screen = MediaQuery.sizeOf(context);
     final rawT = animation.value.clamp(0.0, 1.0);
-    final isSettled = rawT >= 0.999 &&
-        (animation.status == AnimationStatus.completed ||
-            animation.status == AnimationStatus.forward);
-
     final isClosing = animation.status == AnimationStatus.reverse ||
         animation.status == AnimationStatus.dismissed;
+    final isPbPeeking = popGestureInProgress && !isClosing && !_pbCommitting;
+    final isPbCommitExit = _pbCommitting && isClosing;
+    final isSettled = !isPbPeeking &&
+        !isPbCommitExit &&
+        rawT >= 0.999 &&
+        (animation.status == AnimationStatus.completed ||
+            animation.status == AnimationStatus.forward);
 
     // If the user rapidly re-tapped the same anchor button while this route is
     // still finishing its close bounce, yield the visual immediately so the new
     // opening route launches cleanly with zero double-droplet overlap!
     if (isClosing && _supersededByNewerRoute) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          const IgnorePointer(
-            key: ValueKey<String>('tempo_morph_backdrop'),
-            child: CustomPaint(painter: null),
-          ),
-          ClipRRect(
-            key: const ValueKey<String>('tempo_morph_live_page'),
-            clipBehavior: Clip.none,
-            child: Transform(
-              transform: Matrix4.identity(),
-              child: IgnorePointer(
-                ignoring: true,
-                child: Offstage(
-                  offstage: true,
-                  child: RepaintBoundary(
-                    key: _pageBoundaryKey,
-                    child: child,
+      return _TempoPredictiveBackDetector(
+        key: const ValueKey<String>('tempo_morph_predictive_back'),
+        route: this,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const IgnorePointer(
+              key: ValueKey<String>('tempo_morph_backdrop'),
+              child: CustomPaint(painter: null),
+            ),
+            ClipRRect(
+              key: const ValueKey<String>('tempo_morph_live_page'),
+              clipBehavior: Clip.none,
+              child: Transform(
+                transform: Matrix4.identity(),
+                child: IgnorePointer(
+                  ignoring: true,
+                  child: Offstage(
+                    offstage: true,
+                    child: RepaintBoundary(
+                      key: _pageBoundaryKey,
+                      child: child,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          const IgnorePointer(
-            key: ValueKey<String>('tempo_morph_overlay'),
-            child: CustomPaint(painter: null),
-          ),
-        ],
+            const IgnorePointer(
+              key: ValueKey<String>('tempo_morph_overlay'),
+              child: CustomPaint(painter: null),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Native Android 14+ Predictive Back live peek & commit exit using the
+    // EXACT SAME invariant 3-slot Stack spine (0 deactivate calls, 120Hz).
+    if (isPbPeeking || isPbCommitExit) {
+      if (isPbCommitExit) {
+        _ensurePageSnapshotCaptured();
+      }
+      final double p = isPbPeeking
+          ? (1.0 - rawT).clamp(0.0, 1.0)
+          : _pbCommittedProgress.clamp(0.0, 1.0);
+      final double exitT =
+          isPbCommitExit ? Curves.easeInCubic.transform((1.0 - rawT).clamp(0.0, 1.0)) : 0.0;
+      final double eased = Curves.easeOutCubic.transform(p);
+      final double baseScale = ui.lerpDouble(1.0, 0.88, eased)!;
+      final double scale = isPbCommitExit
+          ? ui.lerpDouble(baseScale, baseScale * 0.90, exitT)!
+          : baseScale;
+      final double radius = ui.lerpDouble(0.0, 32.0, (p * 1.6).clamp(0.0, 1.0))!;
+      final swipeLeft =
+          (_pbCurrentEvent?.swipeEdge ?? _pbStartEvent?.swipeEdge) !=
+              SwipeEdge.right;
+      final double maxShiftX =
+          ((screen.width * (1.0 - baseScale)) * 0.5 - 8.0).clamp(0.0, 48.0);
+      final double dir = swipeLeft ? 1.0 : -1.0;
+      final double shiftX =
+          dir * (maxShiftX * eased + (isPbCommitExit ? 44.0 * exitT : 0.0));
+      final double startY =
+          _pbStartEvent?.touchOffset?.dy ?? (screen.height * 0.5);
+      final double curY = _pbCurrentEvent?.touchOffset?.dy ?? startY;
+      final double shiftY = ((curY - startY) * 0.08).clamp(-26.0, 26.0);
+
+      final double curW = screen.width * scale;
+      final double curH = screen.height * scale;
+      final Rect peekRect = Rect.fromCenter(
+        center: Offset(
+          screen.width * 0.5 + shiftX,
+          screen.height * 0.5 + shiftY,
+        ),
+        width: curW,
+        height: curH,
+      );
+      _lastMorphRect = peekRect;
+
+      final double pageAlpha = isPbCommitExit ? (1.0 - exitT).clamp(0.0, 1.0) : 1.0;
+      final double scrimAlpha =
+          (c.isDark ? 0.30 : 0.16) * (1.0 - eased * 0.45) * pageAlpha;
+      final activeSnap = (_pageSnapshot != null &&
+              _pageSnapshot!.isUsable &&
+              _pageSnapshot!.capturedIsDark == c.isDark)
+          ? _pageSnapshot
+          : null;
+      final bool useSnapForExit = isPbCommitExit && activeSnap != null;
+
+      final pbMatrix = Matrix4.identity()
+        ..translateByDouble(peekRect.left, peekRect.top, 0.0, 1.0)
+        ..scaleByDouble(scale, scale, 1.0, 1.0);
+
+      return _TempoPredictiveBackDetector(
+        key: const ValueKey<String>('tempo_morph_predictive_back'),
+        route: this,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(
+              key: const ValueKey<String>('tempo_morph_backdrop'),
+              child: CustomPaint(
+                painter: _PredictiveBackBackdropPainter(
+                  cardRect: peekRect,
+                  radius: radius,
+                  scrimAlpha: scrimAlpha,
+                  shadowAlpha: (c.isDark ? 0.44 : 0.18) * pageAlpha,
+                ),
+              ),
+            ),
+            ClipRRect(
+              key: const ValueKey<String>('tempo_morph_live_page'),
+              clipBehavior: useSnapForExit ? Clip.none : Clip.antiAlias,
+              clipper: useSnapForExit ? null : _MorphRRectClipper(peekRect, radius),
+              child: Transform(
+                transform: useSnapForExit ? Matrix4.identity() : pbMatrix,
+                child: IgnorePointer(
+                  ignoring: true,
+                  child: Offstage(
+                    offstage: useSnapForExit,
+                    child: RepaintBoundary(
+                      key: _pageBoundaryKey,
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IgnorePointer(
+              key: const ValueKey<String>('tempo_morph_overlay'),
+              child: CustomPaint(
+                painter: useSnapForExit
+                    ? _PredictiveBackCommitSnapshotPainter(
+                        snapshot: activeSnap,
+                        cardRect: peekRect,
+                        radius: radius,
+                        opacity: pageAlpha,
+                      )
+                    : null,
+              ),
+            ),
+          ],
+        ),
       );
     }
 
@@ -994,43 +1127,207 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
       overlayPainter = null;
     }
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        IgnorePointer(
-          key: const ValueKey<String>('tempo_morph_backdrop'),
-          child: CustomPaint(painter: backdropPainter),
-        ),
-        ClipRRect(
-          key: const ValueKey<String>('tempo_morph_live_page'),
-          clipBehavior:
-              (clipLivePage && geo != null) ? Clip.antiAlias : Clip.none,
-          clipper: (clipLivePage && geo != null)
-              ? _MorphRRectClipper(geo.curRect, geo.curRadius)
-              : null,
-          child: Transform(
-            transform: livePageMatrix,
-            child: IgnorePointer(
-              // Allow immediate back/button taps once open passes 15% (~70ms),
-              // while keeping the closing route completely pass-through.
-              ignoring: isClosing || (!isSettled && rawT < 0.15),
-              child: Offstage(
-                offstage: hideLivePage,
-                child: RepaintBoundary(
-                  key: _pageBoundaryKey,
-                  child: child,
+    return _TempoPredictiveBackDetector(
+      key: const ValueKey<String>('tempo_morph_predictive_back'),
+      route: this,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            key: const ValueKey<String>('tempo_morph_backdrop'),
+            child: CustomPaint(painter: backdropPainter),
+          ),
+          ClipRRect(
+            key: const ValueKey<String>('tempo_morph_live_page'),
+            clipBehavior:
+                (clipLivePage && geo != null) ? Clip.antiAlias : Clip.none,
+            clipper: (clipLivePage && geo != null)
+                ? _MorphRRectClipper(geo.curRect, geo.curRadius)
+                : null,
+            child: Transform(
+              transform: livePageMatrix,
+              child: IgnorePointer(
+                // Allow immediate back/button taps once open passes 15% (~70ms),
+                // while keeping the closing route completely pass-through.
+                ignoring: isClosing || (!isSettled && rawT < 0.15),
+                child: Offstage(
+                  offstage: hideLivePage,
+                  child: RepaintBoundary(
+                    key: _pageBoundaryKey,
+                    child: child,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        IgnorePointer(
-          key: const ValueKey<String>('tempo_morph_overlay'),
-          child: CustomPaint(painter: overlayPainter),
-        ),
-      ],
+          IgnorePointer(
+            key: const ValueKey<String>('tempo_morph_overlay'),
+            child: CustomPaint(painter: overlayPainter),
+          ),
+        ],
+      ),
     );
   }
+}
+
+/// Registers with Flutter's [WidgetsBindingObserver] to receive native Android
+/// 14+ [PredictiveBackEvent] callbacks directly on [TempoMorphPageRoute],
+/// enabling live shrink-and-peek previews of the previous screen underneath.
+class _TempoPredictiveBackDetector extends StatefulWidget {
+  final TempoMorphPageRoute<dynamic> route;
+  final Widget child;
+
+  const _TempoPredictiveBackDetector({
+    super.key,
+    required this.route,
+    required this.child,
+  });
+
+  @override
+  State<_TempoPredictiveBackDetector> createState() =>
+      _TempoPredictiveBackDetectorState();
+}
+
+class _TempoPredictiveBackDetectorState
+    extends State<_TempoPredictiveBackDetector> with WidgetsBindingObserver {
+  bool get _canStartPredictiveBack =>
+      widget.route.isCurrent && widget.route.popGestureEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (backEvent.isButtonEvent || !_canStartPredictiveBack) {
+      return false;
+    }
+    widget.route._pbCommitting = false;
+    widget.route._pbStartEvent = backEvent;
+    widget.route._pbCurrentEvent = backEvent;
+    // Clamp below 1.0 immediately so Flutter's Overlay un-hides the previous
+    // route underneath on Frame 0 for instant live peeking!
+    final initialValue = (1.0 - backEvent.progress).clamp(0.0, 0.998);
+    widget.route.handleStartBackGesture(progress: initialValue);
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!widget.route.isCurrent) return;
+    widget.route._pbCurrentEvent = backEvent;
+    final nextValue = (1.0 - backEvent.progress).clamp(0.0, 0.998);
+    widget.route.handleUpdateBackGestureProgress(progress: nextValue);
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    widget.route._pbCommitting = false;
+    widget.route.handleCancelBackGesture();
+    widget.route._pbStartEvent = null;
+    widget.route._pbCurrentEvent = null;
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    widget.route._commitPredictiveBack(
+      widget.route._pbCurrentEvent?.progress ?? 0.35,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _PredictiveBackBackdropPainter extends CustomPainter {
+  final Rect cardRect;
+  final double radius;
+  final double scrimAlpha;
+  final double shadowAlpha;
+
+  const _PredictiveBackBackdropPainter({
+    required this.cardRect,
+    required this.radius,
+    required this.scrimAlpha,
+    required this.shadowAlpha,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (scrimAlpha > 0.002) {
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()..color = Colors.black.withValues(alpha: scrimAlpha),
+      );
+    }
+    if (shadowAlpha > 0.002) {
+      final rrect = RRect.fromRectAndRadius(
+        cardRect,
+        Radius.circular(radius),
+      );
+      canvas.drawRRect(
+        rrect.shift(const Offset(0, 8)),
+        Paint()
+          ..color = Colors.black.withValues(alpha: shadowAlpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14.0),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PredictiveBackBackdropPainter oldDelegate) =>
+      oldDelegate.cardRect != cardRect ||
+      oldDelegate.radius != radius ||
+      oldDelegate.scrimAlpha != scrimAlpha ||
+      oldDelegate.shadowAlpha != shadowAlpha;
+}
+
+class _PredictiveBackCommitSnapshotPainter extends CustomPainter {
+  final TempoMorphCardSnapshot snapshot;
+  final Rect cardRect;
+  final double radius;
+  final double opacity;
+
+  const _PredictiveBackCommitSnapshotPainter({
+    required this.snapshot,
+    required this.cardRect,
+    required this.radius,
+    required this.opacity,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!snapshot.isUsable || opacity <= 0.002) return;
+    final rrect = RRect.fromRectAndRadius(cardRect, Radius.circular(radius));
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.drawImageRect(
+      snapshot.image,
+      snapshot.srcRect,
+      cardRect,
+      Paint()
+        ..color = Colors.white.withValues(alpha: opacity)
+        ..filterQuality = FilterQuality.medium,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(
+    covariant _PredictiveBackCommitSnapshotPainter oldDelegate,
+  ) =>
+      oldDelegate.cardRect != cardRect ||
+      oldDelegate.radius != radius ||
+      oldDelegate.opacity != opacity ||
+      !identical(oldDelegate.snapshot, snapshot);
 }
 
 class _MorphFrameGeometry {

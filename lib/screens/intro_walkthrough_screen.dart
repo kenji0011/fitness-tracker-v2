@@ -8,7 +8,7 @@ import '../services/animation_speed_service.dart';
 import '../services/appearance_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/oval_activity_rings.dart';
+import '../widgets/circular_activity_rings.dart';
 import '../widgets/tempo_startup_splash.dart';
 
 class _IntroSlideData {
@@ -503,7 +503,7 @@ class _SummaryRingsPreview extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          OvalActivityRings(
+          CircularActivityRings(
             caloriesProgress: isActive ? 1.0 : 0.15,
             stepsProgress: isActive ? 0.86 : 0.20,
             minutesProgress: isActive ? 0.72 : 0.10,

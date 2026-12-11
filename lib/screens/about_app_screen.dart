@@ -1,14 +1,83 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config/app_version.dart';
+import '../services/app_update_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_startup_splash.dart';
+import '../widgets/tempo_toast.dart';
+import '../widgets/tempo_update_sheet.dart';
 
-class AboutAppScreen extends StatelessWidget {
+class AboutAppScreen extends StatefulWidget {
   const AboutAppScreen({super.key});
+
+  @override
+  State<AboutAppScreen> createState() => _AboutAppScreenState();
+}
+
+class _AboutAppScreenState extends State<AboutAppScreen> {
+  bool _autoUpdateEnabled = true;
+  bool _checkingUpdates = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUpdatePrefs();
+  }
+
+  Future<void> _loadUpdatePrefs() async {
+    final autoUpdate = await AppUpdateService.isAutoUpdateEnabled();
+    if (mounted && autoUpdate != _autoUpdateEnabled) {
+      setState(() => _autoUpdateEnabled = autoUpdate);
+    }
+  }
+
+  Future<void> _toggleAutoUpdates(bool enabled) async {
+    HapticFeedback.selectionClick();
+    setState(() => _autoUpdateEnabled = enabled);
+    await AppUpdateService.setAutoUpdateEnabled(enabled);
+    if (!mounted) return;
+    showTempoToast(
+      context,
+      enabled ? 'Auto-updates enabled' : 'Auto-updates paused',
+    );
+  }
+
+  Future<void> _checkForUpdatesManually() async {
+    if (_checkingUpdates) return;
+    HapticFeedback.selectionClick();
+    setState(() => _checkingUpdates = true);
+    final res = await AppUpdateService.checkForUpdate(manual: true);
+    if (!mounted) return;
+    setState(() => _checkingUpdates = false);
+
+    switch (res.status) {
+      case TempoUpdateCheckStatus.updateAvailable:
+        if (res.release != null) {
+          await showTempoUpdateSheet(context, res.release!);
+        }
+        break;
+      case TempoUpdateCheckStatus.upToDate:
+        showTempoToast(context, 'Tempo is up to date ($kTempoDisplayVersion)');
+        break;
+      case TempoUpdateCheckStatus.offlineOrError:
+        showTempoToast(
+          context,
+          'Could not check for updates — verify internet connection',
+          isError: true,
+        );
+        break;
+      case TempoUpdateCheckStatus.skipped:
+      case TempoUpdateCheckStatus.throttled:
+        if (res.release != null) {
+          await showTempoUpdateSheet(context, res.release!);
+        }
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,6 +177,129 @@ class AboutAppScreen extends StatelessWidget {
 
                 const SizedBox(height: 16),
 
+                // Software Updates Card (App version + Auto-updates)
+                AppleCard(
+                  borderRadius: 22,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ValueListenableBuilder<TempoReleaseInfo?>(
+                            valueListenable: AppUpdateService.availableRelease,
+                            builder: (context, pendingRelease, _) {
+                              final hasUpdate = pendingRelease != null;
+                              return InkWell(
+                                onTap: _checkForUpdatesManually,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 13,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      _modernIconBadge(
+                                        c: c,
+                                        icon: Icons.system_update_rounded,
+                                        color: const Color(0xFF7A6FF0),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Text(
+                                          'App version',
+                                          style: TextStyle(
+                                            color: c.textPrimary,
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                      if (_checkingUpdates)
+                                        CupertinoActivityIndicator(
+                                          radius: 9,
+                                          color: c.accent,
+                                        )
+                                      else if (hasUpdate)
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          margin: const EdgeInsets.only(right: 6),
+                                          decoration: BoxDecoration(
+                                            color: c.accent,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                      if (_checkingUpdates)
+                                        const SizedBox(width: 6),
+                                      Text(
+                                        _checkingUpdates
+                                            ? 'Checking...'
+                                            : kTempoDisplayVersion,
+                                        style: TextStyle(
+                                          color: c.textTertiary,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Icon(
+                                        CupertinoIcons.chevron_right,
+                                        color: c.textTertiary,
+                                        size: 15,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          _insetDivider(c),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                _modernIconBadge(
+                                  c: c,
+                                  icon: Icons.autorenew_rounded,
+                                  color: c.accent,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    'Auto-updates',
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                CupertinoSwitch(
+                                  activeTrackColor: c.accent,
+                                  value: _autoUpdateEnabled,
+                                  onChanged: _toggleAutoUpdates,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
                 // Overview Card
                 AppleCard(
                   borderRadius: 22,
@@ -196,6 +388,24 @@ class AboutAppScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _modernIconBadge({
+    required AppColors c,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+      ),
+      child: Center(
+        child: Icon(icon, color: Colors.white, size: 16),
       ),
     );
   }

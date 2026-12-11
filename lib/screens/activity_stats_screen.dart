@@ -13,7 +13,7 @@ import '../theme/app_colors.dart';
 import '../widgets/ios_popover_menu.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/oval_activity_rings.dart';
+import '../widgets/circular_activity_rings.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_toast.dart';
@@ -559,7 +559,7 @@ class _ActivityStatsScreenState extends State<ActivityStatsScreen> {
                                 width: 1.5,
                               ),
                             ),
-                            child: MiniOvalActivityRings(
+                            child: MiniCircularActivityRings(
                               size: 30,
                               caloriesProgress: act.calories / _calGoal,
                               stepsProgress: act.steps / _stepGoal,
@@ -619,7 +619,7 @@ class _ActivityStatsScreenState extends State<ActivityStatsScreen> {
                               children: [
                                 Center(
                                   child: RepaintBoundary(
-                                    child: OvalActivityRings(
+                                    child: CircularActivityRings(
                                       size: 230,
                                       caloriesProgress: calProgress,
                                       stepsProgress: stepProgress,

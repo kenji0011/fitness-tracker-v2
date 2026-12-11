@@ -6,13 +6,14 @@ import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
 
-/// Tilted concentric oval (45° stadium) activity rings with crisp vertical
-/// pinstripe tracks, animated rounded progress arcs, and cap icons.
+/// Concentric circular activity rings matching the Tempo circular ring logo,
+/// with crisp vertical pinstripe tracks, animated rounded progress arcs, and
+/// 12-o'clock starting cap icons.
 ///
 /// Uses pure geometric `PathFillType.evenOdd` ring-band clipping (no `saveLayer`
-/// / `BlendMode.dstIn`), guaranteeing razor-sharp tilted concentric ovals on
+/// / `BlendMode.dstIn`), guaranteeing razor-sharp concentric circles on
 /// Vulkan, Metal, OpenGL ES, Skia, and Web.
-class OvalActivityRings extends StatefulWidget {
+class CircularActivityRings extends StatefulWidget {
   final double caloriesProgress; // 0.0 .. 1.0+
   final double stepsProgress; // 0.0 .. 1.0+
   final double minutesProgress; // 0.0 .. 1.0+
@@ -23,7 +24,7 @@ class OvalActivityRings extends StatefulWidget {
   final bool showPinstripes;
   final bool showCapIcons;
 
-  const OvalActivityRings({
+  const CircularActivityRings({
     super.key,
     required this.caloriesProgress,
     required this.stepsProgress,
@@ -37,10 +38,10 @@ class OvalActivityRings extends StatefulWidget {
   });
 
   @override
-  State<OvalActivityRings> createState() => _OvalActivityRingsState();
+  State<CircularActivityRings> createState() => _CircularActivityRingsState();
 }
 
-class _OvalActivityRingsState extends State<OvalActivityRings>
+class _CircularActivityRingsState extends State<CircularActivityRings>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late Animation<double> _calAnim;
@@ -82,7 +83,7 @@ class _OvalActivityRingsState extends State<OvalActivityRings>
   }
 
   @override
-  void didUpdateWidget(covariant OvalActivityRings oldWidget) {
+  void didUpdateWidget(covariant CircularActivityRings oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.caloriesProgress != widget.caloriesProgress ||
         oldWidget.stepsProgress != widget.stepsProgress ||
@@ -105,11 +106,13 @@ class _OvalActivityRingsState extends State<OvalActivityRings>
     if (widget.onRingTap == null) return;
     final center = Offset(widget.size / 2, widget.size / 2);
     final dist = (details.localPosition - center).distance;
-    final maxR = widget.size * 0.48;
+    final unit = widget.size / 252.0;
+    final rOuterInnerEdge = 90.0 * unit;
+    final rMidInnerEdge = 62.0 * unit;
     int ring;
-    if (dist > maxR * 0.72) {
+    if (dist >= rOuterInnerEdge) {
       ring = 0;
-    } else if (dist > maxR * 0.48) {
+    } else if (dist >= rMidInnerEdge) {
       ring = 1;
     } else {
       ring = 2;
@@ -132,7 +135,7 @@ class _OvalActivityRingsState extends State<OvalActivityRings>
           builder: (context, _) {
             return CustomPaint(
               size: Size(widget.size, widget.size),
-              painter: _OvalRingsPainter(
+              painter: _CircularRingsPainter(
                 calProgress: _calAnim.value,
                 stepProgress: _stepAnim.value,
                 minProgress: _minAnim.value,
@@ -149,7 +152,7 @@ class _OvalActivityRingsState extends State<OvalActivityRings>
   }
 }
 
-class _OvalRingsPainter extends CustomPainter {
+class _CircularRingsPainter extends CustomPainter {
   final double calProgress;
   final double stepProgress;
   final double minProgress;
@@ -162,7 +165,7 @@ class _OvalRingsPainter extends CustomPainter {
   static const Color stepColor = Color(0xFFA6EB3C); // Lime Green
   static const Color minColor = Color(0xFF56B7FF); // Sky Blue
 
-  const _OvalRingsPainter({
+  const _CircularRingsPainter({
     required this.calProgress,
     required this.stepProgress,
     required this.minProgress,
@@ -172,56 +175,19 @@ class _OvalRingsPainter extends CustomPainter {
     this.showCapIcons = true,
   });
 
-  /// Builds a clockwise stadium path centered at (0, 0).
-  /// Starts on the upper-left end of the straight top edge and sweeps clockwise
-  /// around the right semicircle, bottom edge, and left semicircle.
-  Path _buildStadiumPath(double straightLen, double radius) {
-    final halfS = straightLen / 2;
-    final r = radius.clamp(1.0, 500.0);
-    final p = Path()
-      ..moveTo(-halfS, -r)
-      ..lineTo(halfS, -r)
-      ..arcTo(
-        Rect.fromCircle(center: Offset(halfS, 0), radius: r),
-        -math.pi / 2,
-        math.pi,
-        false,
-      )
-      ..lineTo(-halfS, r)
-      ..arcTo(
-        Rect.fromCircle(center: Offset(-halfS, 0), radius: r),
-        math.pi / 2,
-        math.pi,
-        false,
-      )
-      ..close();
-    return p;
-  }
-
-  /// Transforms a local stadium by tilting -45° (bottom-left to top-right) at `center`.
-  Path _tiltedStadium(Offset center, double straightLen, double radius) {
-    final raw = _buildStadiumPath(straightLen, radius);
-    final m = Matrix4.identity()
-      ..translateByDouble(center.dx, center.dy, 0, 1)
-      ..rotateZ(-math.pi / 4);
-    return raw.transform(m.storage);
-  }
-
-  /// Builds an exact hollow annular tilted-oval band using `PathFillType.evenOdd`
-  /// (outer stadium minus inner stadium — zero blend-mode artifacts on Impeller!).
-  Path _tiltedRingBand(
+  /// Builds an exact hollow annular circular band using `PathFillType.evenOdd`
+  /// (outer circle minus inner circle — zero blend-mode artifacts on Impeller).
+  Path _circularRingBand(
     Offset center,
-    double straightLen,
     double centerRadius,
     double strokeWidth,
   ) {
     final outerR = centerRadius + strokeWidth / 2;
     final innerR = (centerRadius - strokeWidth / 2).clamp(2.0, outerR - 1.0);
-    final band = Path()
+    return Path()
       ..fillType = PathFillType.evenOdd
-      ..addPath(_tiltedStadium(center, straightLen, outerR), Offset.zero)
-      ..addPath(_tiltedStadium(center, straightLen, innerR), Offset.zero);
-    return band;
+      ..addOval(Rect.fromCircle(center: center, radius: outerR))
+      ..addOval(Rect.fromCircle(center: center, radius: innerR));
   }
 
   @override
@@ -229,15 +195,13 @@ class _OvalRingsPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final unit = size.width / 252.0;
 
-    // Refined Mi Fitness tilted stadium proportions:
-    // Clear oval hollow center, crisp gap between rings, balanced 45° elongation
-    final stroke = 20.0 * unit;
-    final gap = 5.5 * unit;
-    final straightLen = 44.0 * unit;
+    // Balanced concentric circular ring proportions matching the Tempo logo
+    final stroke = 22.0 * unit;
+    final gap = 6.0 * unit;
 
-    final rOuter = 82.0 * unit;
-    final rMid = rOuter - stroke - gap; // 56.5
-    final rInner = rMid - stroke - gap; // 31.0 (leaves an ~21px inner oval hole!)
+    final rOuter = 104.0 * unit;
+    final rMid = rOuter - stroke - gap; // 76.0
+    final rInner = rMid - stroke - gap; // 48.0 (clean hollow center)
 
     final rings = [
       (
@@ -263,15 +227,16 @@ class _OvalRingsPainter extends CustomPainter {
       ),
     ];
 
+    const startAngle = -math.pi / 2; // 12 o'clock
+
     for (final ring in rings) {
       final isHighlighted =
           highlightedRing == null || highlightedRing == ring.index;
       final dimFactor = isHighlighted ? 1.0 : 0.42;
 
-      final centerline = _tiltedStadium(center, straightLen, ring.radius);
-      final bandClip = _tiltedRingBand(center, straightLen, ring.radius, stroke);
+      final bandClip = _circularRingBand(center, ring.radius, stroke);
 
-      // 1. Subtle tinted base track behind pinstripes so the oval contour is super clean
+      // 1. Subtle tinted base track behind pinstripes
       final trackBasePaint = Paint()
         ..color = ring.color.withValues(
           alpha: (showPinstripes ? 0.08 : (isDark ? 0.24 : 0.18)) * dimFactor,
@@ -279,7 +244,7 @@ class _OvalRingsPainter extends CustomPainter {
         ..style = PaintingStyle.fill;
       canvas.drawPath(bandClip, trackBasePaint);
 
-      // 2. Crisp Vertical Pinstripes cleanly clipped to the exact tilted oval band!
+      // 2. Crisp vertical pinstripes cleanly clipped to the circular band
       if (showPinstripes) {
         canvas.save();
         canvas.clipPath(bandClip);
@@ -297,21 +262,14 @@ class _OvalRingsPainter extends CustomPainter {
         canvas.restore();
       }
 
-      // 3. Vibrant Filled Progress Arc following the exact tilted oval perimeter
-      final metrics = centerline.computeMetrics().toList();
-      if (metrics.isEmpty) continue;
-      final metric = metrics.first;
-      final totalLen = metric.length;
-
-      final startTangent = metric.getTangentForOffset(0);
-      final startPos = startTangent?.position ?? center;
-
+      // 3. Vibrant filled progress arc starting at 12 o'clock clockwise
+      final startPos = Offset(center.dx, center.dy - ring.radius);
       final clampedProg = ring.progress.clamp(0.0, 1.0);
       final activeColor = ring.color.withValues(alpha: dimFactor);
 
       if (clampedProg > 0.005) {
-        final drawLen = (totalLen * clampedProg).clamp(1.0, totalLen);
-        final activePath = metric.extractPath(0, drawLen);
+        final rect = Rect.fromCircle(center: center, radius: ring.radius);
+        final sweepAngle = (math.pi * 2 * clampedProg).clamp(0.02, math.pi * 2);
 
         final glowPaint = Paint()
           ..color = activeColor.withValues(alpha: isDark ? 0.24 : 0.16)
@@ -319,15 +277,14 @@ class _OvalRingsPainter extends CustomPainter {
           ..strokeWidth = stroke + 3.5 * unit
           ..strokeCap = StrokeCap.round
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.5);
-        canvas.drawPath(activePath, glowPaint);
+        canvas.drawArc(rect, startAngle, sweepAngle, false, glowPaint);
 
         final activePaint = Paint()
           ..color = activeColor
           ..style = PaintingStyle.stroke
           ..strokeWidth = stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round;
-        canvas.drawPath(activePath, activePaint);
+          ..strokeCap = StrokeCap.round;
+        canvas.drawArc(rect, startAngle, sweepAngle, false, activePaint);
       } else {
         // Zero progress: neat circular starting cap dot for the icon
         canvas.drawCircle(
@@ -339,13 +296,13 @@ class _OvalRingsPainter extends CustomPainter {
         );
       }
 
-      // 4. Starting cap icon seated right at the arc origin
+      // 4. Starting cap icon seated right at 12 o'clock
       if (showCapIcons) {
         _drawCapIcon(
           canvas: canvas,
           center: startPos,
           icon: ring.icon,
-          iconSize: stroke * 0.56,
+          iconSize: stroke * 0.54,
           color: isDark ? const Color(0xFF121214) : Colors.white,
         );
       }
@@ -379,7 +336,7 @@ class _OvalRingsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _OvalRingsPainter oldDelegate) =>
+  bool shouldRepaint(covariant _CircularRingsPainter oldDelegate) =>
       oldDelegate.calProgress != calProgress ||
       oldDelegate.stepProgress != stepProgress ||
       oldDelegate.minProgress != minProgress ||
@@ -389,9 +346,9 @@ class _OvalRingsPainter extends CustomPainter {
       oldDelegate.showCapIcons != showCapIcons;
 }
 
-/// Ultra-lightweight tilted concentric oval ring glyph for weekly strips
+/// Ultra-lightweight concentric circular ring glyph for weekly strips
 /// and monthly calendar grids (zero ticker overhead, crisp at 24-44px).
-class MiniOvalActivityRings extends StatelessWidget {
+class MiniCircularActivityRings extends StatelessWidget {
   final double caloriesProgress;
   final double stepsProgress;
   final double minutesProgress;
@@ -399,7 +356,7 @@ class MiniOvalActivityRings extends StatelessWidget {
   final bool? darkModeOverride;
   final bool muted;
 
-  const MiniOvalActivityRings({
+  const MiniCircularActivityRings({
     super.key,
     required this.caloriesProgress,
     required this.stepsProgress,
@@ -417,7 +374,7 @@ class MiniOvalActivityRings extends StatelessWidget {
       height: size,
       child: CustomPaint(
         size: Size.square(size),
-        painter: _MiniOvalRingsPainter(
+        painter: _MiniCircularRingsPainter(
           calProgress: caloriesProgress.clamp(0.0, 1.0),
           stepProgress: stepsProgress.clamp(0.0, 1.0),
           minProgress: minutesProgress.clamp(0.0, 1.0),
@@ -429,14 +386,14 @@ class MiniOvalActivityRings extends StatelessWidget {
   }
 }
 
-class _MiniOvalRingsPainter extends CustomPainter {
+class _MiniCircularRingsPainter extends CustomPainter {
   final double calProgress;
   final double stepProgress;
   final double minProgress;
   final bool isDark;
   final bool muted;
 
-  const _MiniOvalRingsPainter({
+  const _MiniCircularRingsPainter({
     required this.calProgress,
     required this.stepProgress,
     required this.minProgress,
@@ -444,84 +401,49 @@ class _MiniOvalRingsPainter extends CustomPainter {
     required this.muted,
   });
 
-  Path _tiltedStadium(Offset center, double straightLen, double radius) {
-    final halfS = straightLen / 2;
-    final r = radius.clamp(1.0, 200.0);
-    final raw = Path()
-      ..moveTo(-halfS, -r)
-      ..lineTo(halfS, -r)
-      ..arcTo(
-        Rect.fromCircle(center: Offset(halfS, 0), radius: r),
-        -math.pi / 2,
-        math.pi,
-        false,
-      )
-      ..lineTo(-halfS, r)
-      ..arcTo(
-        Rect.fromCircle(center: Offset(-halfS, 0), radius: r),
-        math.pi / 2,
-        math.pi,
-        false,
-      )
-      ..close();
-    final m = Matrix4.identity()
-      ..translateByDouble(center.dx, center.dy, 0, 1)
-      ..rotateZ(-math.pi / 4);
-    return raw.transform(m.storage);
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final unit = size.width / 32.0;
+    final stroke = size.width * 0.11;
+    final gap = size.width * 0.035;
 
-    final stroke = 2.9 * unit;
-    final gap = 0.85 * unit;
-    final straightLen = 5.4 * unit;
-    final rOuter = 11.2 * unit;
+    final rOuter = size.width * 0.42;
     final rMid = rOuter - stroke - gap;
-    final rInner = rMid - stroke - gap;
+    final rInner = (rMid - stroke - gap).clamp(2.5, rMid - 1.0);
 
     final rings = [
-      (radius: rOuter, progress: calProgress, color: _OvalRingsPainter.calColor),
-      (radius: rMid, progress: stepProgress, color: _OvalRingsPainter.stepColor),
-      (radius: rInner, progress: minProgress, color: _OvalRingsPainter.minColor),
+      (radius: rOuter, progress: calProgress, color: _CircularRingsPainter.calColor),
+      (radius: rMid, progress: stepProgress, color: _CircularRingsPainter.stepColor),
+      (radius: rInner, progress: minProgress, color: _CircularRingsPainter.minColor),
     ];
 
-    final opacityScale = muted ? 0.42 : 1.0;
+    const startAngle = -math.pi / 2;
 
     for (final ring in rings) {
-      final path = _tiltedStadium(center, straightLen, ring.radius);
+      final rect = Rect.fromCircle(center: center, radius: ring.radius);
       final trackPaint = Paint()
         ..color = ring.color.withValues(
-          alpha: (isDark ? 0.24 : 0.20) * opacityScale,
+          alpha: muted ? 0.12 : (isDark ? 0.24 : 0.20),
         )
         ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..strokeCap = StrokeCap.round
-        ..isAntiAlias = true;
-      canvas.drawPath(path, trackPaint);
+        ..strokeWidth = stroke;
+      canvas.drawCircle(center, ring.radius, trackPaint);
 
-      if (ring.progress > 0.01) {
-        final metrics = path.computeMetrics().toList();
-        if (metrics.isEmpty) continue;
-        final metric = metrics.first;
-        final drawLen = (metric.length * ring.progress).clamp(1.2, metric.length);
-        final activePath = metric.extractPath(0, drawLen);
+      if (ring.progress > 0.02) {
+        final sweepAngle =
+            (math.pi * 2 * ring.progress).clamp(0.08, math.pi * 2);
         final activePaint = Paint()
-          ..color = ring.color.withValues(alpha: opacityScale)
+          ..color = ring.color.withValues(alpha: muted ? 0.35 : 1.0)
           ..style = PaintingStyle.stroke
           ..strokeWidth = stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..isAntiAlias = true;
-        canvas.drawPath(activePath, activePaint);
+          ..strokeCap = StrokeCap.round;
+        canvas.drawArc(rect, startAngle, sweepAngle, false, activePaint);
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _MiniOvalRingsPainter oldDelegate) =>
+  bool shouldRepaint(covariant _MiniCircularRingsPainter oldDelegate) =>
       oldDelegate.calProgress != calProgress ||
       oldDelegate.stepProgress != stepProgress ||
       oldDelegate.minProgress != minProgress ||

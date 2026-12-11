@@ -42,7 +42,7 @@ import 'package:tempo_fitness/widgets/ios_popover_menu.dart';
 import 'package:tempo_fitness/widgets/ios_stretch_sheet.dart';
 import 'package:tempo_fitness/widgets/liquid_glass_nav_bar.dart';
 import 'package:tempo_fitness/widgets/liquid_glass_surface.dart';
-import 'package:tempo_fitness/widgets/oval_activity_rings.dart';
+import 'package:tempo_fitness/widgets/circular_activity_rings.dart';
 import 'package:tempo_fitness/widgets/reorderable_summary_grid.dart';
 import 'package:tempo_fitness/widgets/step_accuracy_warning_sheet.dart';
 import 'package:tempo_fitness/widgets/streak_heatmap_card.dart';
@@ -179,7 +179,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('OvalActivityRings animates and responds to ring taps in Light & Dark mode', (tester) async {
+  testWidgets('CircularActivityRings animates and responds to ring taps in Light & Dark mode', (tester) async {
     SharedPreferences.setMockInitialValues({});
     int? tappedRing;
 
@@ -189,7 +189,7 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: Center(
-              child: OvalActivityRings(
+              child: CircularActivityRings(
                 caloriesProgress: 0.35,
                 stepsProgress: 0.62,
                 minutesProgress: 0.0,
@@ -202,7 +202,7 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(OvalActivityRings));
+    await tester.tap(find.byType(CircularActivityRings));
     await tester.pump();
     expect(tappedRing, isNotNull);
   });
@@ -369,11 +369,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Workout'), findsWidgets);
-    expect(find.text('HIIT Burn'), findsOneWidget);
-    expect(find.text('Strength'), findsOneWidget);
-    expect(find.text('History'), findsOneWidget);
     expect(find.text('Workouts'), findsOneWidget);
+    expect(find.text('Journeys'), findsOneWidget);
+    expect(find.text('Custom'), findsOneWidget);
+    expect(find.text('History'), findsOneWidget);
     expect(find.text('Training indices'), findsNothing);
+
+    // Switch to Journeys tab and verify guided journeys appear
+    await tester.tap(find.text('Journeys'));
+    await tester.pumpAndSettle();
+    expect(find.text('Weight Loss'), findsOneWidget);
+    expect(find.text('Strength & Power'), findsOneWidget);
+
+    // Switch to Custom tab and verify Create Custom Workout CTA appears
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create Custom Workout'), findsOneWidget);
 
     await themeProvider.toggleTheme(true);
     await tester.pumpAndSettle();
@@ -592,13 +603,15 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('UPDATES & SUPPORT'),
+      find.text('SUPPORT & INFO'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('UPDATES & SUPPORT'), findsOneWidget);
-    expect(find.text('Auto-updates'), findsOneWidget);
+    expect(find.text('SUPPORT & INFO'), findsOneWidget);
+    expect(find.text('About Tempo'), findsOneWidget);
+    expect(find.text('Auto-updates'), findsNothing);
+    expect(find.text('App version'), findsNothing);
     expect(find.text('Checks GitHub releases on launch'), findsNothing);
     expect(find.text('Permanently erase data for this profile'), findsNothing);
 
@@ -608,16 +621,18 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text(kTempoDisplayVersion), findsOneWidget);
+    expect(find.text(kTempoDisplayVersion), findsNothing);
     expect(kTempoDisplayVersion.endsWith(' - R'), isTrue);
 
-    // About Tempo has no Rust Native text
+    // About Tempo hosts App version, Auto-updates, and no Rust Native text
     await tester.tap(find.text('About Tempo'));
     await tester.pumpAndSettle();
     expect(find.byType(AboutAppScreen), findsOneWidget);
     expect(find.text('Tempo'), findsNothing); // no redundant Tempo heading below About Tempo
     expect(find.text('Your personal offline fitness companion'), findsOneWidget);
     expect(find.textContaining('Rust Native'), findsNothing);
+    expect(find.text('App version'), findsOneWidget);
+    expect(find.text('Auto-updates'), findsOneWidget);
     expect(find.textContaining(kTempoDisplayVersion), findsOneWidget);
     await tester.tap(find.byType(TempoBackChevron));
     await tester.pumpAndSettle();
@@ -660,28 +675,42 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(Image), findsNothing);
-    expect(find.text('Session timer'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Rest between exercises'), findsOneWidget);
+    expect(find.text('Start Workout'), findsOneWidget);
+    expect(find.text('Session timer'), findsNothing);
 
-    // Tap Start -> 3-2-1 countdown overlay appears and plays countdown beats cleanly
-    await tester.tap(find.text('Start'));
+    // Tap Start Workout -> 3-2-1 countdown overlay appears cleanly
+    await tester.tap(find.text('Start Workout'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Get ready'), findsOneWidget);
-    expect(find.text('3'), findsOneWidget);
+    expect(find.text('3'), findsWidgets);
 
-    // Advance one beat to verify 2 appears cleanly with sound trigger
+    // Advance one beat to verify 2 appears cleanly
     await tester.pump(const Duration(milliseconds: 950));
-    expect(find.text('2'), findsOneWidget);
+    expect(find.text('2'), findsWidgets);
 
-    // Skip countdown -> live timer starts running
+    // Skip countdown -> enters Pocket Trainer live view
     await tester.tap(find.text('Skip'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('In progress'), findsOneWidget);
     expect(find.text('Pause'), findsOneWidget);
+    expect(find.text('Mark Done'), findsWidgets);
 
-    // Pause before teardown so no pending timers remain
-    await tester.tap(find.text('Pause'));
-    await tester.pumpAndSettle();
+    // Tap Mark Done immediately -> verifies exercise and launches automatic Rest Break
+    await tester.tap(find.text('Mark Done').first);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Catch your breath'), findsOneWidget);
+
+    // Open Exit sheet cleanly & switch to Workout Preview
+    await tester.tap(find.byTooltip('Session menu'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Workout in progress'), findsOneWidget);
+    await tester.tap(find.text('View Workout Preview'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Return to Pocket Trainer'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     await db.deleteProfile(profile.id);
@@ -997,10 +1026,23 @@ void main() {
     expect(find.text('Sleep'), findsOneWidget);
     expect(find.text('Sleep duration'), findsOneWidget);
     expect(find.text('7.5'), findsOneWidget);
+    expect(find.text('Average sleep'), findsOneWidget);
+    expect(find.text('Add data'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Sleep quality'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Sleep quality'), findsOneWidget);
     expect(find.text('Optimal'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Data source'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Data source'), findsOneWidget);
-    expect(find.text('Add data'), findsNothing);
 
     await tester.scrollUntilVisible(
       find.text('About'),
@@ -1356,14 +1398,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Water'), findsOneWidget);
-    expect(find.text('+250 ml'), findsOneWidget);
-    await tester.tap(find.text('+250 ml'));
-    await tester.pumpAndSettle();
-    expect(find.text('250'), findsOneWidget);
-
-    await tester.tap(find.text('+500 ml'));
-    await tester.pumpAndSettle();
-    expect(find.text('750'), findsOneWidget);
+    expect(find.text('+250 ml'), findsNothing);
+    expect(find.text('+500 ml'), findsNothing);
+    expect(find.text('+750 ml'), findsNothing);
 
     // Verify unified Water UI: + popover without All data, separate Data source & About cards
     await tester.tap(find.byIcon(CupertinoIcons.add));
@@ -2286,8 +2323,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Stats'), findsOneWidget);
-    expect(find.byType(OvalActivityRings), findsOneWidget);
-    expect(find.byType(MiniOvalActivityRings), findsNWidgets(7));
+    expect(find.byType(CircularActivityRings), findsOneWidget);
+    expect(find.byType(MiniCircularActivityRings), findsNWidgets(7));
     expect(find.text('Calories (kcal)'), findsAtLeastNWidgets(1));
     expect(find.text('Steps'), findsAtLeastNWidgets(1));
     expect(find.text('320'), findsAtLeastNWidgets(1));
@@ -2366,7 +2403,7 @@ void main() {
     await tester.tap(find.text('Month'));
     await tester.pumpAndSettle();
     expect(find.text('Goals met'), findsOneWidget);
-    expect(find.byType(MiniOvalActivityRings), findsAtLeastNWidgets(28));
+    expect(find.byType(MiniCircularActivityRings), findsAtLeastNWidgets(28));
 
     // Switch back to Day and customize metrics (add Water) + layout (Centered)
     await tester.tap(find.text('Day'));

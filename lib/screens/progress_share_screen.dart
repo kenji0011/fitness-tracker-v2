@@ -19,7 +19,7 @@ import '../theme/app_colors.dart';
 import '../widgets/bitchord_segmented_slider.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/oval_activity_rings.dart';
+import '../widgets/circular_activity_rings.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_startup_splash.dart';
 import '../widgets/tempo_toast.dart';
@@ -1189,7 +1189,7 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
           Positioned(
             right: -6,
             bottom: 4,
-            child: OvalActivityRings(
+            child: CircularActivityRings(
               size: 112,
               caloriesProgress: calProgress,
               stepsProgress: stepProgress,
@@ -1228,7 +1228,7 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
         ],
         const Spacer(),
         if (_showRings)
-          OvalActivityRings(
+          CircularActivityRings(
             size: 148,
             caloriesProgress: calProgress,
             stepsProgress: stepProgress,
@@ -1354,7 +1354,7 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
               ),
             ),
             if (_showRings)
-              OvalActivityRings(
+              CircularActivityRings(
                 size: 86,
                 caloriesProgress: calProgress,
                 stepsProgress: stepProgress,
@@ -1667,7 +1667,7 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
                             return Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                MiniOvalActivityRings(
+                                MiniCircularActivityRings(
                                   size: 25,
                                   caloriesProgress: act.calories / _calGoal,
                                   stepsProgress: act.steps / _stepGoal,

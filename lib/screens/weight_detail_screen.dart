@@ -834,27 +834,6 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                                         ),
                                       ),
                                     ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: _weightGreen.withValues(
-                                          alpha: c.isDark ? 0.18 : 0.13,
-                                        ),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        _unit,
-                                        style: const TextStyle(
-                                          color: _weightGreen,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 20),
@@ -1009,20 +988,6 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                                         ),
                                       ),
                                     ),
-                                    Text(
-                                      'Details',
-                                      style: TextStyle(
-                                        color: c.textTertiary,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      CupertinoIcons.chevron_right,
-                                      size: 15,
-                                      color: c.textTertiary,
-                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 16),
@@ -1092,31 +1057,43 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                                       color: c.divider,
                                     ),
                                     Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                      child: Row(
                                         children: [
-                                          Text(
-                                            bmi > 0
-                                                ? bmi.toStringAsFixed(1)
-                                                : '--',
-                                            style: TextStyle(
-                                              color: c.textPrimary,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: -0.4,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  bmi > 0
+                                                      ? bmi.toStringAsFixed(1)
+                                                      : '--',
+                                                  style: TextStyle(
+                                                    color: c.textPrimary,
+                                                    fontSize: 21,
+                                                    fontWeight: FontWeight.w600,
+                                                    letterSpacing: -0.4,
+                                                    fontFeatures: const [
+                                                      FontFeature
+                                                          .tabularFigures(),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'BMI',
+                                                  style: TextStyle(
+                                                    color: c.textTertiary,
+                                                    fontSize: 12.5,
+                                                  ),
+                                                ),
                                               ],
                                             ),
                                           ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            'BMI',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 12.5,
-                                            ),
+                                          Icon(
+                                            CupertinoIcons.chevron_right,
+                                            size: 15,
+                                            color: c.textTertiary,
                                           ),
                                         ],
                                       ),

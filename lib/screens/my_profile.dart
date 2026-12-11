@@ -7,7 +7,6 @@ import 'package:jiggicons/jiggicons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
-import '../config/app_version.dart';
 import '../models/local_profile.dart';
 import '../services/active_profile_provider.dart';
 import '../services/app_update_service.dart';
@@ -27,7 +26,6 @@ import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_spotlight_tour.dart';
 import '../widgets/tempo_toast.dart';
-import '../widgets/tempo_update_sheet.dart';
 import 'about_app_screen.dart';
 import 'appearance_settings_screen.dart';
 import 'avatar_crop_screen.dart';
@@ -56,31 +54,15 @@ class _MyProfileState extends State<MyProfile> {
   final ImagePicker _imagePicker = ImagePicker();
   String _weightUnit = 'kg';
   bool _liveStepsEnabled = false;
-  bool _autoUpdateEnabled = true;
-  bool _checkingUpdates = false;
   bool _wasTickerEnabled = false;
   bool _needsRefresh = false;
   final GlobalKey _avatarHintKey = GlobalKey();
   final GlobalKey _identityHintKey = GlobalKey();
-  final JiggIconController _autoUpdateJiggController = JiggIconController();
-  final Map<String, JiggIconController> _settingJiggControllers = {};
-
-  JiggIconController _settingController(String key) =>
-      _settingJiggControllers.putIfAbsent(key, JiggIconController.new);
 
   @override
   void initState() {
     super.initState();
     _loadProfilePrefs();
-  }
-
-  @override
-  void dispose() {
-    _autoUpdateJiggController.dispose();
-    for (final ctrl in _settingJiggControllers.values) {
-      ctrl.dispose();
-    }
-    super.dispose();
   }
 
   @override
@@ -156,61 +138,11 @@ class _MyProfileState extends State<MyProfile> {
     final unit = await WeightUnitHelper.loadUnit(pid);
     final liveSteps =
         pid != null ? await StepCounterSync.isLiveEnabled(pid) : false;
-    final autoUpdate = await AppUpdateService.isAutoUpdateEnabled();
-    if (mounted &&
-        (unit != _weightUnit ||
-            liveSteps != _liveStepsEnabled ||
-            autoUpdate != _autoUpdateEnabled)) {
+    if (mounted && (unit != _weightUnit || liveSteps != _liveStepsEnabled)) {
       setState(() {
         _weightUnit = unit;
         _liveStepsEnabled = liveSteps;
-        _autoUpdateEnabled = autoUpdate;
       });
-    }
-  }
-
-  Future<void> _toggleAutoUpdates(bool enabled) async {
-    HapticFeedback.selectionClick();
-    _autoUpdateJiggController.play();
-    setState(() => _autoUpdateEnabled = enabled);
-    await AppUpdateService.setAutoUpdateEnabled(enabled);
-    if (!mounted) return;
-    showTempoToast(
-      context,
-      enabled ? 'Auto-updates enabled' : 'Auto-updates paused',
-    );
-  }
-
-  Future<void> _checkForUpdatesManually() async {
-    if (_checkingUpdates) return;
-    HapticFeedback.selectionClick();
-    setState(() => _checkingUpdates = true);
-    final res = await AppUpdateService.checkForUpdate(manual: true);
-    if (!mounted) return;
-    setState(() => _checkingUpdates = false);
-
-    switch (res.status) {
-      case TempoUpdateCheckStatus.updateAvailable:
-        if (res.release != null) {
-          await showTempoUpdateSheet(context, res.release!);
-        }
-        break;
-      case TempoUpdateCheckStatus.upToDate:
-        showTempoToast(context, 'Tempo is up to date ($kTempoDisplayVersion)');
-        break;
-      case TempoUpdateCheckStatus.offlineOrError:
-        showTempoToast(
-          context,
-          'Could not check for updates — verify internet connection',
-          isError: true,
-        );
-        break;
-      case TempoUpdateCheckStatus.skipped:
-      case TempoUpdateCheckStatus.throttled:
-        if (res.release != null) {
-          await showTempoUpdateSheet(context, res.release!);
-        }
-        break;
     }
   }
 
@@ -511,44 +443,15 @@ class _MyProfileState extends State<MyProfile> {
                 // Modal Header
                 Row(
                   children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: mc.accent.withValues(
-                          alpha: mc.isDark ? 0.22 : 0.13,
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        CupertinoIcons.person_crop_circle_fill,
-                        color: mc.accent,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Edit Profile & Daily Goals',
-                            style: TextStyle(
-                              color: mc.textPrimary,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.35,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Personal details and daily ring targets',
-                            style: TextStyle(
-                              color: mc.textSecondary,
-                              fontSize: 12.8,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        'Edit Profile',
+                        style: TextStyle(
+                          color: mc.textPrimary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.35,
+                        ),
                       ),
                     ),
                     TempoGlassCircleButton(
@@ -565,7 +468,7 @@ class _MyProfileState extends State<MyProfile> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 // Section 1: Profile Details
                 _modalSectionLabel('PROFILE', mc),
@@ -573,7 +476,7 @@ class _MyProfileState extends State<MyProfile> {
                   mc,
                   children: [
                     _sheetInputRow(
-                      label: 'Display Name',
+                      label: 'Name',
                       ctrl: nameCtrl,
                       c: mc,
                       icon: CupertinoIcons.person_fill,
@@ -600,7 +503,7 @@ class _MyProfileState extends State<MyProfile> {
                 const SizedBox(height: 16),
 
                 // Section 2: Daily Goals
-                _modalSectionLabel('DAILY GOALS', mc),
+                _modalSectionLabel('GOALS', mc),
                 _modalGroupedTray(
                   mc,
                   children: [
@@ -613,7 +516,7 @@ class _MyProfileState extends State<MyProfile> {
                       badgeColor: const Color(0xFFF36432),
                     ),
                     _sheetInputRow(
-                      label: 'Activity time',
+                      label: 'Activity',
                       unit: 'min',
                       ctrl: minGoalCtrl,
                       c: mc,
@@ -621,11 +524,10 @@ class _MyProfileState extends State<MyProfile> {
                       badgeColor: const Color(0xFF56B7FF),
                     ),
                     _sheetInputRow(
-                      label: 'Daily steps',
-                      unit: 'steps',
+                      label: 'Steps',
                       ctrl: stepsGoalCtrl,
                       c: mc,
-                      icon: Icons.directions_walk_rounded,
+                      icon: Icons.directions_run_rounded,
                       badgeColor: const Color(0xFF93DC2A),
                     ),
                   ],
@@ -659,7 +561,7 @@ class _MyProfileState extends State<MyProfile> {
                           HapticFeedback.lightImpact();
                           Navigator.of(ctx).pop(true);
                         },
-                        child: const Text('Save Changes'),
+                        child: const Text('Save'),
                       ),
                     ),
                   ],
@@ -759,13 +661,15 @@ class _MyProfileState extends State<MyProfile> {
       child: Row(
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               color: badgeColor,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: Colors.white, size: 15),
+            child: Center(
+              child: Icon(icon, color: Colors.white, size: 16),
+            ),
           ),
           const SizedBox(width: 12),
           Text(
@@ -1393,8 +1297,7 @@ class _MyProfileState extends State<MyProfile> {
                   c: c,
                   children: [
                     _settingTile(
-                      icon: CupertinoIcons.sparkles,
-                      jiggIconName: 'palette',
+                      icon: Icons.palette_rounded,
                       badgeColor: const Color(0xFF7A6FF0),
                       title: 'Appearance',
                       trailingText: switch (themeProvider.themeMode) {
@@ -1412,8 +1315,8 @@ class _MyProfileState extends State<MyProfile> {
                     ),
                     _switchTile(
                       c: c,
-                      icon: Icons.directions_walk_rounded,
-                      badgeColor: const Color(0xFF4CD964),
+                      icon: Icons.directions_run_rounded,
+                      badgeColor: const Color(0xFF34C759),
                       title: 'Live step counter',
                       value: _liveStepsEnabled,
                       onChanged: _toggleLiveSteps,
@@ -1428,9 +1331,8 @@ class _MyProfileState extends State<MyProfile> {
                   c: c,
                   children: [
                     _settingTile(
-                      icon: CupertinoIcons.photo_fill,
-                      jiggIconName: 'camera',
-                      badgeColor: const Color(0xFF4B9EF7),
+                      icon: CupertinoIcons.photo_on_rectangle,
+                      badgeColor: const Color(0xFF0A84FF),
                       title: 'Progress photos',
                       c: c,
                       onTapWithContext: (rowCtx) => pushTempoMorphRoute<void>(
@@ -1441,8 +1343,7 @@ class _MyProfileState extends State<MyProfile> {
                       ),
                     ),
                     _settingTile(
-                      icon: CupertinoIcons.tray_arrow_down_fill,
-                      jiggIconName: 'download',
+                      icon: Icons.backup_rounded,
                       badgeColor: c.accent,
                       title: 'Backup & restore',
                       c: c,
@@ -1458,25 +1359,22 @@ class _MyProfileState extends State<MyProfile> {
                   c: c,
                   children: [
                     _settingTile(
-                      icon: CupertinoIcons.lock_rotation,
-                      jiggIconName: 'key',
-                      badgeColor: const Color(0xFF4BD166),
+                      icon: Icons.pin_rounded,
+                      badgeColor: const Color(0xFF30D158),
                       title: 'Change 4-digit PIN',
                       c: c,
                       onTap: () => _changePin(profile),
                     ),
                     _settingTile(
-                      icon: CupertinoIcons.lock_fill,
-                      jiggIconName: 'lock',
+                      icon: CupertinoIcons.lock_shield_fill,
                       badgeColor: const Color(0xFF34C759),
                       title: 'Lock profile',
                       c: c,
                       onTap: () => profileProvider.lockSession(),
                     ),
                     _settingTile(
-                      icon: CupertinoIcons.shield_fill,
-                      jiggIconName: 'bell',
-                      badgeColor: const Color(0xFFF4BD3E),
+                      icon: Icons.tune_rounded,
+                      badgeColor: const Color(0xFFFF9F0A),
                       title: 'Device permissions',
                       c: c,
                       onTapWithContext: (rowCtx) => pushTempoMorphRoute<void>(
@@ -1487,7 +1385,7 @@ class _MyProfileState extends State<MyProfile> {
                       ),
                     ),
                     _settingTile(
-                      icon: CupertinoIcons.doc_text_fill,
+                      icon: Icons.verified_user_rounded,
                       badgeColor: const Color(0xFF7A6FF0),
                       title: 'Privacy & terms',
                       c: c,
@@ -1502,59 +1400,14 @@ class _MyProfileState extends State<MyProfile> {
                 ),
                 const SizedBox(height: 20),
 
-                // --- 4. Updates & Support ---
-                _sectionHeader('Updates & Support', c),
+                // --- 4. Support & Info ---
+                _sectionHeader('Support & Info', c),
                 _groupedSettingsCard(
                   c: c,
                   children: [
-                    _switchTile(
-                      c: c,
-                      icon: CupertinoIcons.arrow_up_circle_fill,
-                      jiggIconName: 'rocket',
-                      jiggController: _autoUpdateJiggController,
-                      badgeColor: c.accent,
-                      title: 'Auto-updates',
-                      value: _autoUpdateEnabled,
-                      onChanged: _toggleAutoUpdates,
-                    ),
-                    ValueListenableBuilder<TempoReleaseInfo?>(
-                      valueListenable: AppUpdateService.availableRelease,
-                      builder: (context, pendingRelease, _) {
-                        final hasUpdate = pendingRelease != null;
-                        return _settingTile(
-                          icon: CupertinoIcons.arrow_up_circle_fill,
-                          jiggIconName: 'download',
-                          badgeColor: const Color(0xFF7A6FF0),
-                          title: 'App version',
-                          trailingText: _checkingUpdates
-                              ? 'Checking...'
-                              : kTempoDisplayVersion,
-                          trailingWidget: _checkingUpdates
-                              ? CupertinoActivityIndicator(
-                                  radius: 9,
-                                  color: c.accent,
-                                )
-                              : (hasUpdate
-                                  ? Container(
-                                      width: 8,
-                                      height: 8,
-                                      margin: const EdgeInsets.only(right: 6),
-                                      decoration: BoxDecoration(
-                                        color: c.accent,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    )
-                                  : null),
-                          showChevron: true,
-                          c: c,
-                          onTap: _checkForUpdatesManually,
-                        );
-                      },
-                    ),
                     _settingTile(
-                      icon: CupertinoIcons.book_fill,
-                      jiggIconName: 'book',
-                      badgeColor: const Color(0xFF4AC9A5),
+                      icon: CupertinoIcons.compass_fill,
+                      badgeColor: const Color(0xFF30B0C7),
                       title: 'App guide',
                       c: c,
                       onTapWithContext: (rowCtx) => pushTempoMorphRoute<void>(
@@ -1568,24 +1421,41 @@ class _MyProfileState extends State<MyProfile> {
                       ),
                     ),
                     _settingTile(
-                      icon: CupertinoIcons.sparkles,
-                      jiggIconName: 'star',
+                      icon: CupertinoIcons.wand_stars,
                       badgeColor: c.accent,
                       title: 'Replay feature hints',
                       c: c,
                       onTap: () => _replayFeatureHints(profile),
                     ),
-                    _settingTile(
-                      icon: CupertinoIcons.info,
-                      badgeColor: const Color(0xFF3D9CF6),
-                      title: 'About Tempo',
-                      c: c,
-                      onTapWithContext: (rowCtx) => pushTempoMorphRoute<void>(
-                        context: context,
-                        sourceContext: rowCtx,
-                        sourceBorderRadius: 18,
-                        builder: (_) => const AboutAppScreen(),
-                      ),
+                    ValueListenableBuilder<TempoReleaseInfo?>(
+                      valueListenable: AppUpdateService.availableRelease,
+                      builder: (context, pendingRelease, _) {
+                        final hasUpdate = pendingRelease != null;
+                        return _settingTile(
+                          icon: CupertinoIcons.app_badge_fill,
+                          badgeColor: const Color(0xFF0A84FF),
+                          title: 'About Tempo',
+                          trailingWidget: hasUpdate
+                              ? Container(
+                                  width: 8,
+                                  height: 8,
+                                  margin: const EdgeInsets.only(right: 6),
+                                  decoration: BoxDecoration(
+                                    color: c.accent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                )
+                              : null,
+                          c: c,
+                          onTapWithContext: (rowCtx) =>
+                              pushTempoMorphRoute<void>(
+                            context: context,
+                            sourceContext: rowCtx,
+                            sourceBorderRadius: 18,
+                            builder: (_) => const AboutAppScreen(),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
@@ -1596,8 +1466,8 @@ class _MyProfileState extends State<MyProfile> {
                   c: c,
                   children: [
                     _settingTile(
-                      icon: CupertinoIcons.trash_fill,
-                      badgeColor: const Color(0xFFEF5350),
+                      icon: CupertinoIcons.person_crop_circle_badge_xmark,
+                      badgeColor: const Color(0xFFFF3B30),
                       title: 'Delete local profile',
                       titleColor: c.moveRed,
                       c: c,
@@ -1667,8 +1537,6 @@ class _MyProfileState extends State<MyProfile> {
   Widget _switchTile({
     required AppColors c,
     required IconData icon,
-    String? jiggIconName,
-    JiggIconController? jiggController,
     required Color badgeColor,
     required String title,
     required bool value,
@@ -1678,12 +1546,7 @@ class _MyProfileState extends State<MyProfile> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10.5),
       child: Row(
         children: [
-          _circleIcon(
-            icon,
-            badgeColor,
-            jiggIconName: jiggIconName,
-            jiggController: jiggController,
-          ),
+          _modernIconBadge(icon, badgeColor, c),
           const SizedBox(width: 14),
           Expanded(
             child: Text(
@@ -1706,12 +1569,7 @@ class _MyProfileState extends State<MyProfile> {
     );
   }
 
-  Widget _circleIcon(
-    IconData icon,
-    Color color, {
-    String? jiggIconName,
-    JiggIconController? jiggController,
-  }) {
+  Widget _modernIconBadge(IconData icon, Color color, AppColors c) {
     return Container(
       width: 32,
       height: 32,
@@ -1720,24 +1578,13 @@ class _MyProfileState extends State<MyProfile> {
         shape: BoxShape.circle,
       ),
       child: Center(
-        child: jiggIconName != null
-            ? TempoJiggIcon(
-                jiggIconName,
-                variant: JiggIconVariant.solid,
-                color: Colors.white,
-                size: 16,
-                controller: jiggController,
-                trigger: JiggIconTrigger.none,
-                fallbackIcon: icon,
-              )
-            : Icon(icon, color: Colors.white, size: 16),
+        child: Icon(icon, color: Colors.white, size: 16),
       ),
     );
   }
 
   Widget _settingTile({
     required IconData icon,
-    String? jiggIconName,
     required Color badgeColor,
     required String title,
     required AppColors c,
@@ -1748,7 +1595,6 @@ class _MyProfileState extends State<MyProfile> {
     Widget? trailingWidget,
     bool showChevron = true,
   }) {
-    final ctrl = jiggIconName != null ? _settingController(title) : null;
     final hasTap = onTap != null || onTapWithContext != null;
     final content = Padding(
       padding: const EdgeInsets.symmetric(
@@ -1757,12 +1603,7 @@ class _MyProfileState extends State<MyProfile> {
       ),
       child: Row(
         children: [
-          _circleIcon(
-            icon,
-            badgeColor,
-            jiggIconName: jiggIconName,
-            jiggController: ctrl,
-          ),
+          _modernIconBadge(icon, badgeColor, c),
           const SizedBox(width: 14),
           Expanded(
             child: Text(
@@ -1805,7 +1646,6 @@ class _MyProfileState extends State<MyProfile> {
       builder: (rowCtx) => InkWell(
         onTap: () {
           HapticFeedback.selectionClick();
-          ctrl?.play();
           if (onTapWithContext != null) {
             onTapWithContext(rowCtx);
           } else {

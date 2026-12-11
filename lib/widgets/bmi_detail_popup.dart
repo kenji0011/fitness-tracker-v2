@@ -297,24 +297,44 @@ class _BmiDetailPopupBody extends StatelessWidget {
 
           const SizedBox(height: 12),
 
-          // Legend rows
-          const Row(
-            children: [
-              Expanded(child: _LegendItem(color: _lowBlue, label: 'Low')),
-              Expanded(
-                child: _LegendItem(color: _normalGreen, label: 'Normal'),
-              ),
-              Expanded(child: _LegendItem(color: _highYellow, label: 'High')),
-            ],
-          ),
-          const SizedBox(height: 8),
+          // Single-row legend aligned directly under each spectrum segment
           const Row(
             children: [
               Expanded(
-                child: _LegendItem(color: _veryHighOrange, label: 'Very high'),
+                flex: _flexLow,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: _LegendItem(color: _lowBlue, label: 'Low'),
+                ),
               ),
-              Expanded(child: SizedBox.shrink()),
-              Expanded(child: SizedBox.shrink()),
+              SizedBox(width: 2.5),
+              Expanded(
+                flex: _flexNormal,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: _LegendItem(color: _normalGreen, label: 'Normal'),
+                ),
+              ),
+              SizedBox(width: 2.5),
+              Expanded(
+                flex: _flexHigh,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: _LegendItem(color: _highYellow, label: 'High'),
+                ),
+              ),
+              SizedBox(width: 2.5),
+              Expanded(
+                flex: _flexVeryHigh,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: _LegendItem(color: _veryHighOrange, label: 'Very high'),
+                ),
+              ),
             ],
           ),
 

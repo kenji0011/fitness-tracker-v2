@@ -160,6 +160,47 @@ class _TempoShellScreenState extends State<TempoShellScreen> {
     return false;
   }
 
+  double _swipeDeltaX = 0;
+  bool _swipeFromEdge = false;
+
+  void _handleHorizontalDragStart(DragStartDetails details) {
+    final width = MediaQuery.sizeOf(context).width;
+    final x = details.globalPosition.dx;
+    // Leave a 28px margin on both screen edges so Android's system
+    // Predictive Back gesture is never intercepted.
+    _swipeFromEdge = x < 28 || x > width - 28;
+    _swipeDeltaX = 0;
+  }
+
+  void _handleHorizontalDragUpdate(DragUpdateDetails details) {
+    if (_swipeFromEdge) return;
+    _swipeDeltaX += details.delta.dx;
+  }
+
+  void _handleHorizontalDragEnd(DragEndDetails details) {
+    if (_swipeFromEdge) {
+      _swipeDeltaX = 0;
+      _swipeFromEdge = false;
+      return;
+    }
+    final velocity = details.primaryVelocity ?? 0;
+    const minVelocity = 340.0;
+    const minDistance = 68.0;
+
+    if (velocity < -minVelocity || _swipeDeltaX < -minDistance) {
+      // Swipe left -> next section
+      if (_currentIndex < 3) {
+        _onSelectTab(_currentIndex + 1);
+      }
+    } else if (velocity > minVelocity || _swipeDeltaX > minDistance) {
+      // Swipe right -> previous section
+      if (_currentIndex > 0) {
+        _onSelectTab(_currentIndex - 1);
+      }
+    }
+    _swipeDeltaX = 0;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -179,51 +220,57 @@ class _TempoShellScreenState extends State<TempoShellScreen> {
     return Scaffold(
       backgroundColor: c.scaffold,
       extendBody: true,
-      body: NotificationListener<ScrollNotification>(
-        onNotification: _handleScrollNotification,
-        child: KeyedSubtree(
-          key: ValueKey('profile_shell_$activeProfileId'),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _AnimatedTabPane(
-                active: _currentIndex == 0,
-                mounted: _mountedTabs.contains(0),
-                child: HealthDashboard(
-                  refreshVersion: dataVersion,
-                  onSwitchToWorkouts: () => _onSelectTab(1),
-                  onSwitchToProgress: () => _onSelectTab(2),
-                  onDoubleTapProfileSwitcher: () =>
-                      showProfileSwitcherSheet(context),
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: _handleHorizontalDragStart,
+        onHorizontalDragUpdate: _handleHorizontalDragUpdate,
+        onHorizontalDragEnd: _handleHorizontalDragEnd,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _handleScrollNotification,
+          child: KeyedSubtree(
+            key: ValueKey('profile_shell_$activeProfileId'),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _AnimatedTabPane(
+                  active: _currentIndex == 0,
+                  mounted: _mountedTabs.contains(0),
+                  child: HealthDashboard(
+                    refreshVersion: dataVersion,
+                    onSwitchToWorkouts: () => _onSelectTab(1),
+                    onSwitchToProgress: () => _onSelectTab(2),
+                    onDoubleTapProfileSwitcher: () =>
+                        showProfileSwitcherSheet(context),
+                  ),
                 ),
-              ),
-              _AnimatedTabPane(
-                active: _currentIndex == 1,
-                mounted: _mountedTabs.contains(1),
-                child: WorkoutScreen(
-                  showChatbot: false,
-                  refreshVersion: dataVersion,
+                _AnimatedTabPane(
+                  active: _currentIndex == 1,
+                  mounted: _mountedTabs.contains(1),
+                  child: WorkoutScreen(
+                    showChatbot: false,
+                    refreshVersion: dataVersion,
+                  ),
                 ),
-              ),
-              _AnimatedTabPane(
-                active: _currentIndex == 2,
-                mounted: _mountedTabs.contains(2),
-                child: ProgressTrackingScreen(
-                  embedded: true,
-                  refreshVersion: dataVersion,
+                _AnimatedTabPane(
+                  active: _currentIndex == 2,
+                  mounted: _mountedTabs.contains(2),
+                  child: ProgressTrackingScreen(
+                    embedded: true,
+                    refreshVersion: dataVersion,
+                  ),
                 ),
-              ),
-              _AnimatedTabPane(
-                active: _currentIndex == 3,
-                mounted: _mountedTabs.contains(3),
-                child: MyProfile(
-                  refreshVersion: dataVersion,
-                  showChatbot: false,
-                  onOpenProfileSwitcher: () =>
-                      showProfileSwitcherSheet(context),
+                _AnimatedTabPane(
+                  active: _currentIndex == 3,
+                  mounted: _mountedTabs.contains(3),
+                  child: MyProfile(
+                    refreshVersion: dataVersion,
+                    showChatbot: false,
+                    onOpenProfileSwitcher: () =>
+                        showProfileSwitcherSheet(context),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

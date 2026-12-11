@@ -294,6 +294,19 @@ class WorkoutAntiCheatEngine {
     return gate;
   }
 
+  /// Marks [index] verified immediately while a session is active, allowing
+  /// frictionless Pocket Trainer check-offs while still tracking fair
+  /// proportional burn via [estimateVerifiedCalories].
+  bool verifyExerciseImmediate(int index) {
+    if (!_hasStarted || index < 0 || index >= workout.exerciseList.length) {
+      return false;
+    }
+    if (_verifiedIndices.add(index)) {
+      _lastVerifiedMarkSec = elapsedSeconds;
+    }
+    return true;
+  }
+
   /// Unmarks a previously verified exercise without wiping accrued active time.
   void unverifyExercise(int index) {
     _verifiedIndices.remove(index);
