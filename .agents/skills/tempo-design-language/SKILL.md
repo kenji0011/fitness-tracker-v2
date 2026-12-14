@@ -4,75 +4,152 @@ description: >-
   Tempo's official iOS 27 / HyperOS 3 Liquid Glass & Motion Design Language
   (calibrated with BitChord's optical glass & spring physics). Read this skill
   before designing, building, or updating any screen, button, sheet, popover,
-  navigation bar, or animation in the Tempo Fitness app.
+  navigation bar, workout logger, or animation in the Tempo Fitness app.
 ---
 
-# Tempo Design Language (Liquid Glass & Motion System)
+# Tempo Design Language (iOS 27 / HyperOS 3 Liquid Glass)
 
-Tempo uses an **iOS 27 / HyperOS 3 inspired Liquid Glass** aesthetic paired with **Apple Health / Mi Fitness** data clarity and **BitChord-calibrated spring physics** (`kushagrasinghx/BitChord`). Every screen must support both **Light Mode (default)** and **Dark Mode** cleanly at **120Hz**.
+Tempo pairs an **iOS 27 / HyperOS 3 Liquid Glass** chrome layer with **Apple Health / Mi Fitness** data clarity and **BitChord-calibrated spring physics**. Every screen must support **Light Mode (default)** and **Dark Mode** cleanly at **120Hz**.
 
 ---
 
-## 1. Brand Identity & Color Tokens (`lib/theme/app_colors.dart`)
+## 1. Color Tokens & Contrast Rules (`lib/theme/app_colors.dart`)
 
-Always read colors via `final c = AppColors.of(context);` — never hardcode page backgrounds or light-only colors.
+Always read colors via `final c = AppColors.of(context);` — never hardcode page backgrounds or single-theme hexes.
 
-| Token | Light Mode | Dark Mode | Usage |
+| Category | Token | Light Mode | Dark Mode | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| **Surfaces** | `c.scaffold` / `c.appBar` | `#F2F2F7` | `#000000` | Page & header canvas |
+| | `c.card` (`c.cardGradient`) | `#FFFFFF` (`→ #FBFBFD`) | `#1C1C1E` (`#222226 → #171719`) | Grouped `AppleCard` surfaces |
+| | `c.cardAlt` | `#F7F7FA` | `#2C2C2E` | Subtle inset panels, skeleton fills |
+| | `c.navBar` | `#FFFFFF` | `#161618` | Non-glass nav fallback surface |
+| **Inputs & Lines** | `c.inputFill` / `c.searchBg` | `#E9E9EE` / `#E5E5EA` | `#2C2C2E` / `#2C2C2E` | Recessed fields, pills, steppers |
+| | `c.cardBorder` / `c.divider` | `black 6%` / `black 7%` | `white 10%` / `white 10%` | 1px card edges & row hairlines |
+| | `c.inputBorder` / `c.shadow` | `black 8%` / `black 8%` | `white 12%` / `black 45%` | Field borders & soft ground shadows |
+| **Text & Icons** | `c.textPrimary` / `c.icon` | `#1C1C1E` | `#FFFFFF` | Headings, values, active icons |
+| | `c.textSecondary` / `c.iconSecondary` | `#636366` | `#AEAEB2` | Subtitles, units, secondary labels |
+| | `c.textTertiary` | `#8E8E93` | `#8E8E93` | Timestamps & non-essential metadata |
+| | `c.textHint` | `#AEAEB2` | `#636366` | Empty input placeholders only |
+| | `c.navInactive` | `#1C1C1E` | `#D1D1D6` | Inactive navbar icon & label ink |
+| **Glass** | `c.glassBg` / `c.glassPillBg` | `white 72%` / `white 90%` | `#1C1C1E 72%` / `white 16%` | Frosted chrome & active pill base |
+| | `c.glassBorder` / `c.glassHighlight` | `black 8%` / `white 95%` | `white 18%` / `white 22%` | Hairline contour & top rim glint |
+| **Accents** | `c.accent` (**Tempo Orange**) | `#FF6A24` | `#FF7A33` | Primary CTAs, active tab, toggles, focus, PR rings |
+| | `c.accentSoft` | `accent 12%` | `accent 18%` | Subtle selected chips & tint washes |
+| | `c.moveRed` | `#FF3B30` | `#FF453A` | Destructive actions & error states |
+| | Semantic Accents | `exerciseGreen` `#34C759`, `energyOrange` `#FF9500`, `sleepPurple` `#AF52DE`, `bodyCyan` `#32ADE6` | `#30D158`, `#FF9F0A`, `#BF5AF2`, `#64D2FF` | Rings, charts & filled metric badges |
+| | Per-Metric Badges | Calories `#F36432`, Steps `#93DC2A`, Activity `#56B7FF`, Weight `#4CD964`, Sleep `#6B63F6`, Waist `#3CC29E`, Water `#38BDF8` | Same | Circular icon badges & sparklines only |
+
+### Contrast Guardrails (Light & Dark)
+- **Tempo Orange on Light surfaces/glass (`#FF6A24` on `#FFFFFF` is ~2.9:1):** Never use `c.accent` for small body text (`<16pt`) on white cards or frosted light glass. On light glass, keep text in `c.textPrimary`; reserve `c.accent` for ≥18–22dp active icons, ring strokes, active indicators, or solid primary CTAs with ≥16pt Semibold/Bold white labels.
+- **Bright Light Mode metric accents (`Steps #93DC2A` ~1.6:1, `exerciseGreen #34C759` ~2.1:1, `energyOrange #FF9500` ~2.3:1, `bodyCyan #32ADE6` ~2.6:1, `Weight #4CD964`, `Water #38BDF8`):** Strictly for filled circular icon badges, rings, and chart strokes — **never** as text or thin icons directly on `#FFFFFF` or light glass.
+- **Readable ink floor:** Essential copy and data must use `c.textPrimary` or `c.textSecondary` (≥5.9:1 Light / ≥8.2:1 Dark). Restrict `c.textTertiary` to non-critical metadata and `c.textHint` strictly to input placeholders.
+- **Dark Mode elevation:** Shadows fade on `#000000` canvases — rely on `c.cardBorder`, `c.divider`, and specular rims for separation.
+
+---
+
+## 2. Typography, Spacing & Layout Grid
+
+### Typography Scale (`lib/theme/app_typography.dart` — `TempoTypography.of(context)`)
+
+| Role | Size / Weight | Tracking / Color | Usage |
 | :--- | :--- | :--- | :--- |
-| `c.accent` (**Tempo Orange**) | `#FF6A24` | `#FF7A33` | Unified brand accent: primary CTAs, active nav tab, toggles, focus borders, active chips, heatmap intensity, spotlight rings |
-| `c.scaffold` | `#F4F5F7` | `#0B0B0D` | Page canvas |
-| `c.card` | `#FFFFFF` | `#16161A` | Grouped `AppleCard` surfaces (`borderRadius: 22–26`) |
-| `c.searchBg` | `#EFEFF3` | `#232329` | Recessed input bars, secondary pills, steppers |
-| `c.moveRed` | `#FF3B30` | `#FF453A` | Destructive actions & error toasts |
-| Ring / Metric Accents | Calories `#F36432`, Steps `#93DC2A`, Activity `#56B7FF`, Weight `#4CD964`, Sleep `#6B63F6`, Waist `#3CC29E`, Water `#38BDF8` | Same high-contrast accents | Per-metric circular icon badges & sparklines only |
+| **Large Screen Title** | `28–32pt` Bold (`w700`) | `-0.6` · `c.textPrimary` | Expanded `TempoSliverHeader` title |
+| **Compact Nav Title** | `17pt` Semibold (`w600`) | `-0.2` · `c.textPrimary` | Collapsed header & modal titles |
+| **Section Header** | `18–20pt` Bold (`w700`) | `-0.3` · `c.textPrimary` | Major dashboard/screen groups |
+| **Card Title** | `15–16pt` Semibold (`w600`) | `-0.1` · `c.textPrimary` | `AppleCard` headers, exercise names |
+| **Hero Metric Value** | `28–34pt` Bold (`w700`) | `-0.5` · `c.textPrimary` | Primary KPIs, PR totals, live timers |
+| **Inline Metric Unit** | `13–15pt` Medium (`w500`) | `0` · `c.textSecondary` | Baseline-aligned beside hero value (`kg`, `kcal`, `min`) |
+| **Body** | `15pt` Regular (`w400`) | `0` · `c.textPrimary` | Notes, descriptions, list labels |
+| **Secondary / Meta** | `13pt` Regular/Medium | `0` · `c.textSecondary` | Dates, subtitles, previous-set ghost values |
+| **Micro-Label** | `10–11pt` Semibold (`w600`) | `+0.8–1.0` UPPERCASE · `c.textSecondary` | Table columns (`SET`, `PREV`, `KG`, `REPS`), eyebrows |
+
+- **Mandatory Tabular Numerals:** Apply `fontFeatures: [FontFeature.tabularFigures()]` on **every** live metric, rest timer, stopwatch, chart axis, set-log input, and drum wheel so digits never jitter during updates.
+- **Minimalist Copy:** Skip redundant subheadings under self-explanatory headers and multi-word boilerplate filler. Let titles, icons, and live numbers speak directly.
+
+### Spacing, Radii & Scroll Clearance (4/8pt Grid)
+- **Scale:** `4 / 8 / 12 / 16 / 20 / 24 / 32dp`.
+- **Page & Cards:** Horizontal page padding `16–20dp`; `AppleCard` internal padding `16dp` and radius `22–26dp`; `12dp` gap between cards; `20–24dp` between sections.
+- **No Box-in-Box Clutter:** Separate stat cells and workout set rows with `1px` `c.divider` hairlines (`TempoHairlineStatGrid`) instead of nesting bordered cards inside cards; use `TempoInvertedPill` (`c.textPrimary` fill + `c.card` ink) for high-contrast editorial emphasis that does not compete with Tempo Orange CTAs.
+- **Restrained Texture (`TempoSubtleHalftoneOverlay`):** Radial-masked `1px` dot field (`9dp` cell, ultra-low alpha) may frame at most **one** hero focal element per screen (e.g., Activity Rings or Workout Complete seal) — seasoning, never wallpaper.
+- **Ground-Contact Elevation (`AppleCard`):** Light Mode uses soft negative-spread ground-contact shadows (`offset (0,8)`, `blur 22`, `spread -10`, `8%` black) + `1px` `c.cardBorder`; Dark Mode relies strictly on `1px` `c.cardBorder` hairlines (zero dark drop shadows).
+- **Mandatory Bottom Scroll Clearance:** Every scrollable screen hosted inside the shell must reserve bottom clearance of **`58dp` (`LiquidGlassNavBar`) + `MediaQuery.paddingOf(context).bottom` + `28dp` buffer** (`~104–120dp` typical) so the bottom card or action button never hides behind the floating dock.
 
 ---
 
-## 2. Liquid Glass Material Spec
+## 3. Liquid Glass Material & Restraint Rules
 
-- **Crystal-Clear iOS 26/27 Backdrop Blur:** `BackdropFilter(filter: ImageFilter.blur(sigmaX: 20–26, sigmaY: 20–26))` inside `ClipRRect` / `ClipOval` with translucent neutral fills (`LiquidGlassPalette.surfaceGradient`: ~`48–64%` Light / `46–54%` Dark) so cards & colors softly shimmer behind floating docks and top action circles.
-- **Dual-Lobe Directional Specular Rim (`LiquidGlassRimPainter`):** Always use `LiquidGlassRimPainter` (in `liquid_glass_surface.dart`) aligned with `shaders/liquid_glass_lens.frag` (`lightDir = (0.62, 0.78)`): bright top-left specular caustic + counter bottom-right reflection (`SweepGradient` `1.2px`), curved top inner meniscus glint, and a subtle `0.7px` outer hairline contour so crystal glass stays razor-sharp even on pure white cards.
-- **3D Domed Navbar Active Pill & GPU Refraction Droplet:** The floating navbar uses `LiquidGlassPalette.activeLensGradient` + `LiquidGlassRimPainter` for an elevated pure-neutral domed glass pill at rest, seamlessly morphing into `shaders/liquid_glass_lens.frag` (`ui.FragmentProgram`) with screen-space SDF refraction & chromatic dispersion on tap/drag/hover.
-- **Always-On Top Header Glass Bubbles (`TempoGlassCircleButton`):** All top circular action buttons (`+`, `⋮`, `<` Back, Camera, Calendar, Search, Compare, Edit) render as crisp floating Liquid Glass bubbles even at `scrollOffset == 0` (`glassOpacity` defaults to `1.0`), deepening frost and specular rim sheen on scroll or droplet squish press.
-- **Neutral Transparent Glass (No Blue Tint):** The floating navbar, active pill, and glass controls stay optically neutral — never apply a blue glass wash.
-- **Critical Performance Rule (No `Opacity` Around `BackdropFilter`):** Never wrap a `BackdropFilter` in an `Opacity` widget during animations — Impeller allocates a `saveLayer` per frame and causes blur pop/stutter on close. Instead, animate `sigmaX/sigmaY`, surface fill alpha, rim intensity, shadow alpha, and inner content `Opacity` directly.
+- **Optically Neutral iOS 27 / HyperOS 3 Glass:** Pair `BackdropFilter` (`sigma 20–26`) inside `ClipRRect`/`ClipOval` with neutral translucent fills (`c.glassBg`, no blue wash) and `LiquidGlassRimPainter` specular rims so glass edges remain crisp even over pure `#FFFFFF` cards.
+- **Floating Chrome Only:** Restrict Liquid Glass to floating controls — `LiquidGlassNavBar`, `TempoGlassCircleButton` top header bubbles (always translucent even at scroll `0`), `showTempoPopoverMenu`, `showTempoToast`, and hero `TempoLiquidButton` CTAs.
+- **No Glass-on-Glass Stacking:** Never nest a blurred glass surface inside another blurred glass container.
+- **No `BackdropFilter` in Scrolling Lists:** Never place `BackdropFilter` inside scrolling list tiles or repeatable rows — use `c.card` / `c.cardAlt` + `c.cardBorder` for 120Hz scroll headroom.
+- **Never Wrap `BackdropFilter` in `Opacity`:** Impeller allocates a `saveLayer` per frame and stutters/pops blur during transitions. Animate blur sigma, surface alpha, rim intensity, and child content opacity directly.
 
 ---
 
-## 3. BitChord-Calibrated Motion & Spring Physics
+## 4. Iconography Standard (`TempoJiggIcon`)
 
-> For full 120Hz Impeller route architecture, GPU snapshot close flights, zero-delay interruptibility, and spring preset tables, also read the **`tempo-fluid-motion`** skill (`.agents/skills/tempo-fluid-motion/SKILL.md`).
+Standardize on **`TempoJiggIcon`** (`jiggicons`) as Tempo's signature icon system, with **Material Rounded** (`Icons.*_outlined` / `Icons.*_rounded`) strictly as the single fallback for standard UI chrome where no `jiggicons` glyph exists. **Ban mixing arbitrary Material Sharp/Two-Tone or ad-hoc Cupertino icons** on new or updated screens.
 
-| Interaction | Curve / Spring | Timing | Exact Behavior |
+| Surface | Icon Source | Inactive State | Active / Emphasis State |
 | :--- | :--- | :--- | :--- |
-| **Liquid Glass Button Press** (`TempoLiquidButton`, `TempoGlassCircleButton`) | Down: `easeOutCubic` (`105–110ms`) / Up: `easeOutBack` (`280–290ms`) | Volume-preserving droplet squish | Press squishes `scaleX: 1.045–1.09, scaleY: 0.92–0.945`, boosts glass rim sheen, and springs smoothly back on release with `HapticFeedback.selectionClick()`. |
-| **Navbar Liquid Droplet Slide** (`LiquidGlassNavBar`) | `easeOutCubic` + `STRETCH = 0.16`, `SQUASH = 0.50` | `340ms` | Elongates horizontally along travel (`+16%`), counter-squashes vertically (`-50%` of stretch) so icons stay crisp. |
-| **Navbar Scroll Minimize** (`TempoShellScreen` → `LiquidGlassNavBar.minimized`) | `easeOutCubic` | `300ms` / `320ms` | Scrolling down `>= 48px` morphs the navbar into a compact centered **icons-only liquid capsule** (`maxWidth: 460 → 272`, `height: 64 → 52`, labels fade & collapse). Stays minimized across tab switches; expands only when the user manually scrolls up `>= 36px` (`UserScrollNotification` / active upward drag, ignoring bottom overscroll bounce-back). |
-| **Page Morph & App-Icon Launchers** (`pushTempoMorphRoute` in `tempo_morph_route.dart`) | `TempoSpringCurves` (`morphOpen`/`morphClose`, `dropletOpen*`/`dropletClose*`) | `460ms` open / `470–540ms` close (speed-scaled) | Keyed invariant 3-slot `Stack` spine (0 `deactivate` calls), paint-only `ClipRRect`/`Transform` open, synchronous `didPop` GPU page snapshot close, Option A pinned background, soft dock bounce, and 0 ms close interruptibility. |
-| **Header Liquid Popover (`+` / `⋮`)** (`showTempoPopoverMenu` in `ios_popover_menu.dart`) | Decoupled 2-spring (`popoverOpen*` / `popoverClose*`) | `460ms` open / `470ms` close (speed-scaled) | HyperOS 4 detached glass droplet arc with constant `24.0` blur sigma, exact `22 dp` `+` / `19 dp` `⋮` glyph handoff parity, soft dock bounce, and 0 ms re-tap interruptibility. |
-| **Bottom Sheets & Modals** (`showTempoSheet` in `ios_stretch_sheet.dart`) | iOS spring + upward rubber-band stretch | Native spring | Standardized across **all** modals (Weight, Sleep, Profile, Progress Album, Backup, Custom Workout actions, Completion summaries). Never mix raw Material bottom sheets or Cupertino dialogs. |
-| **Tab Transitions** (`TempoShellScreen._AnimatedTabPane`) | `easeOutCubic` | `180ms` | `AnimatedOpacity` (`0 ↔ 1`) + `AnimatedScale` (`0.985 ↔ 1.0`). **Always place `TickerMode(enabled: active)` INSIDE `AnimatedOpacity`/`AnimatedScale`** so inactive tabs finish fading out cleanly instead of freezing on top of the stack. |
-| **Card Tap Feedback** (`AppleCard`) | `easeOutCubic` | `110ms` | Subtle `0.978` tactile press scale on interactive cards. |
-| **Summary Grid Reorder** (`ReorderableSummaryGrid`) | `AnimatedPositioned` `easeOutCubic` (`240ms`) | Hold + drag | Long-press lifts tile (`scale: 1.045`, shadow + Tempo Orange drop frame); neighboring tiles glide smoothly into new slots with haptic ticks; persists order per profile. |
-| **Startup Splash Screen** (`TempoStartupSplash` in `tempo_startup_splash.dart`) | Beat 0 hold (`100ms`) → Beat 1 dip `easeInOutCubic` (`168ms`, `1.0x → 0.82x`) → Beat 2 optical logarithmic zoom `Cubic(0.68, 0.0, 0.24, 1.0)` (`572ms`, `0.82x → screen clear`) | `840ms` total (`220ms` fade if reduced-motion) | Midnight Obsidian (`#0B101A`) canvas with pure vector `116dp` Tempo Dual-Ring matching Android 12+ `ic_tempo_splash.xml`. Uses persistent `Stack` + `ScaleTransition` (never reparenting `child` on completion so `State` & shaders never re-init), per-ring off-screen culling, and a single-pass `PathFillType.evenOdd` portal. |
+| **`LiquidGlassNavBar` tabs** | `TempoJiggIcon` (`heart`, `dumbbell`, `trophy`) + `Icons.eco_*` (Nutrition) | Outlined glyph (`22dp`) in `c.navInactive` | Filled glyph + jiggle tick in `c.accent` inside domed active glass pill |
+| **Top glass buttons (`TempoGlassCircleButton`)** | `TempoJiggIcon` (`camera`, etc.) or Material Rounded (`+`, `⋮`, back, search, edit) | Crisp `20–22dp` glyph in `c.icon` | Droplet press squish + optional `c.accent` tint when toggled active |
+| **Circular metric badges** | `TempoJiggIcon` (`drop`, `weather-moon`, `flash`, `confetti`, etc.) or Material Rounded | `16–18dp` high-contrast glyph centered in `32–36dp` semantic accent circle (or `accentSoft` circle with readable ink) | Same geometry; never bare low-contrast colored glyph on white |
 
 ---
 
-## 4. Core Component & Pattern Library
+## 5. Workout Logging UX (Distraction-Free Active Session)
 
-- **Headers (`TempoSliverHeader`):** Collapsing large left-aligned title → centered compact title with `TempoGlassCircleButton` back/action bubbles (always translucent glass, deepening on scroll).
-- **Primary & Secondary Glass CTAs (`TempoLiquidButton`):** Use `primary: true` (Tempo Orange frosted glass) for primary save/start actions and `primary: false` (clear frosted glass) for secondary actions (`+ Custom`, `Manage health features`, etc.).
-- **Feedback Toasts (`showTempoToast`):** Frosted floating top pill below the status bar (`tempo_toast.dart`). **Never use bottom `SnackBar`** — it collides with the floating Liquid Glass navbar.
-- **Metric Detail Pages (`WeightDetailScreen`, `SleepDetailScreen`, `WaterDetailScreen`, `MetricDetailScreen`):** Unified layout with top date selector → `HistoryCalendarScreen`, `⋮` liquid popover (`All data`, `Add data`, `Unit` / `Daily goal`), `Latest | Week | M | Y` tabs, and `280ms` morphing trend charts.
-- **Global Unit Sync (`WeightUnitHelper`):** Always format & parse weights using `WeightUnitHelper` (`kg` / `lb` stored per profile in local SQLite).
-- **Drum-Wheel Pickers (`AddDataScreen` / `TempoWheelColumn` & `TempoWheelStage`):** Use HyperOS 3 Clock-inspired 5-row vertical drum wheels (`FixedExtentScrollPhysics` + `BouncingScrollPhysics`, top/bottom `ShaderMask` fade, haptic click per tick) with metric-accurate units (`hrs : min` for Sleep & Activity, whole `.` decimal for Weight `kg`/`lb` and Waist `cm`, thousands `,` hundreds for `steps`, `kcal` for Calories, `ml` for Water, `cm` for Height). Always show live measurement units permanently.
-- **First-Time Hints (`TempoSpotlightTour`):** Use `TempoSpotlightTour.showIfNeeded(...)` for one-time contextual coach marks per screen/profile (auto-skipped in widget tests unless `ignoreTestGuard: true`).
+Inspired by fast, clutter-free gym trackers (like Kabi) — optimize for sweaty hands, one-thumb reach, and zero mid-set friction:
+
+- **Hierarchy — Weight, Reps & Rest First; Chrome Second:** Inside an exercise card, surface the exercise name + inline demo trigger on one compact header line, followed immediately by uppercase micro-label columns (`SET · PREV · KG · REPS`) and hairline-divided set rows.
+- **Adaptive Inputs by Exercise Type:** Match row inputs to the exercise (`weight_reps`, `bodyweight_reps`, `assisted_bodyweight`, `duration`, `distance_duration`) rather than forcing irrelevant kg/rep columns on planks or cardio.
+- **Fast, Low-Tap Set Logging:**
+  - Pre-fill or display previous-session ghost targets (`PREV`) in `c.textSecondary` so lifters can confirm a set in **1 tap**.
+  - Use **borderless inline numeric inputs** with `FontFeature.tabularFigures()` inside set rows (not bulky boxed `TextField`s).
+  - Trigger `HapticFeedback.selectionClick()` on set check and `HapticFeedback.mediumImpact()` on PRs or exercise completion.
+- **Inline Rest Timer (Never Modal):** Completing a set automatically launches a compact docked rest pill in the lower thumb zone (`-15s` · live tabular countdown · `+15s` · `Skip`) so users can keep editing sets or scrolling exercises without dismissing a dialog.
+- **Compact Inline Exercise Demo Previews:** Tapping the exercise thumbnail/info button expands a lightweight inline demo (e.g., 3-frame monochrome pose loop tinted to `c.textPrimary` / `c.accent` or compact preview strip) directly inside the exercise card — **never navigate away** from the active workout screen just to check form.
+- **Thumb-Friendly Controls:** Keep `+ Add Set`, set checkmarks, rest controls, and `Finish Workout` within comfortable lower-screen reach with `44–48dp` hit targets and zero nested sub-cards.
 
 ---
 
-## 5. Verification Checklist for Any UI Update
+## 6. Core Components, Edge States & Motion
 
-1. Verify **Light Mode** and **Dark Mode** contrast & specular rim legibility.
-2. Check **zero** `BackdropFilter` inside `Opacity` and **zero** `AnimatedOpacity` inside `TickerMode`.
-3. Run `flutter analyze` (**0 issues**) and `flutter test` (**all green**).
-4. Bump version via `scripts/bump_version.ps1` (`+0.0.1`) before building verified `release/Tempo.apk`.
+> For 120Hz Impeller route architecture, GPU snapshot close flights, interruptibility, and spring preset curves, also read the **`tempo-fluid-motion`** skill (`.agents/skills/tempo-fluid-motion/SKILL.md`).
+
+### Core Patterns & Domain Boundaries
+- **Headers & Buttons:** Use `TempoSliverHeader` (collapsing large → compact title), `TempoGlassCircleButton` (header actions), and `TempoLiquidButton` (`primary: true` Tempo Orange glass for primary actions; `primary: false` clear glass for secondary actions).
+- **Minimal Craft Primitives (`lib/widgets/tempo_minimal_primitives.dart`):** Use `TempoSectionEyebrow`, `TempoHairlineStatGrid`, `TempoInvertedPill`, `TempoSubtleHalftoneOverlay` (max 1 focal hero per screen), and `TempoEntranceFadeUp` (auto-disables under reduced motion).
+- **Modals, Popovers & Toasts:** Standardize **all** sheets on `showTempoSheet`, header menus on `showTempoPopoverMenu`, and feedback on top-floating `showTempoToast` (**never bottom `SnackBar`** — it collides with `LiquidGlassNavBar`).
+- **Inputs & Units:** Use `TempoWheelColumn` / `TempoWheelStage` 5-row drum wheels with permanent live unit labels for metric logging, and always format/parse weights via `WeightUnitHelper` (`kg` / `lb` per profile). Use `TempoSpotlightTour.showIfNeeded(...)` for one-time hints.
+- **Tab Transitions:** Always place `TickerMode(enabled: active)` **inside** `AnimatedOpacity`/`AnimatedScale` in `_AnimatedTabPane` so exiting tabs finish fading instead of freezing.
+- **Zero Duplicate Modules:** Keep each feature in its home tab — **Summary** (daily rings, vitals, burn, sleep, weight, water), **Workout** (Workouts, Journeys, Custom folders, History), **Nutrition** (7-day rings, calories, macros, fasting, meals), **Progress** (`Overview | Recovery | PRs` + top-right Camera for Photos), **Profile** (settings, data/media, security, Support & Info).
+
+### Standard Edge States & Accessibility
+- **Empty State:** Single icon + concise title + direct CTA (no multi-sentence placeholder prose).
+- **Loading State:** Calm geometry-matched skeleton (`c.cardAlt` / `c.searchBg`); avoid blocking full-screen spinners for local SQLite reads.
+- **Error State:** Inline card callout or top `showTempoToast` with `c.moveRed` indicator + 1-tap retry.
+- **Touch Targets:** Minimum `44×44dp` across all interactive controls (`48×48dp` preferred for primary workout and header controls).
+- **Reduced Motion (App-Wide):** Check `MediaQuery.disableAnimationsOf(context)` across routes, sheets, popovers, tab switches, counters, and splash — replace springs/morphs with `150–200ms` crossfades or instant settles. Every screen must look complete when still.
+
+### Implementation Ownership (Keep Tuning Internals in Dart Comments)
+Do not duplicate per-widget tuning constants here — maintain them as brief inline comments in their owning files:
+- `lib/widgets/tempo_startup_splash.dart` — splash beat timings, optical zoom curve, `evenOdd` portal, and Android 12+ icon parity.
+- `lib/widgets/liquid_glass_surface.dart` — `LiquidGlassRimPainter` specular light direction, meniscus glint, and stroke widths.
+- `lib/widgets/liquid_glass_nav_bar.dart` — dock stretch/squash factors, GPU refraction shader trigger, and scroll/hover physics.
+- `lib/widgets/reorderable_summary_grid.dart` — long-press lift scale, tile glide timing, and persistence wiring.
+- `lib/widgets/muscle_recovery_body_map.dart` & `lib/screens/progress_tracking_screen.dart` — 3D turntable angles, mesh cache pre-warming, and keep-alive tab paging.
+- `lib/screens/add_data_screen.dart` — per-metric drum-wheel formatting rules.
+
+---
+
+## 7. Screen Craft Order & UI Verification Checklist
+
+**Restyling / Audit Order:** (1) Ground all colors in `AppColors.of(context)` and `TempoTypography.of(context)`; (2) replace nested stat boxes with `1px` `c.divider` hairlines (`TempoHairlineStatGrid`); (3) cast table/section eyebrows into uppercase tracked `microLabel`; (4) enforce Light/Dark contrast rules (`TempoInvertedPill` over low-contrast `#FF6A24` small text); (5) keep Liquid Glass on floating chrome only; (6) add at most one `TempoSubtleHalftoneOverlay` focal accent if a hero needs quiet depth — stop before it gets busy.
+
+1. **Light & Dark Contrast:** Verify text readability, `c.accent` legibility on light glass, metric badge contrast, and specular rim edges in both modes.
+2. **Layout & Clearances:** Confirm `FontFeature.tabularFigures()` on live numbers, ≥44–48dp touch targets, and bottom scroll clearance above `LiquidGlassNavBar`.
+3. **Impeller Performance:** Confirm **zero** `BackdropFilter` inside `Opacity`, **zero** `BackdropFilter` inside scrolling list tiles, **zero** glass-on-glass stacking, and `TickerMode` placed inside `AnimatedOpacity`.
+4. **Reduced Motion & Edge States:** Check empty/loading/error states and `disableAnimationsOf(context)` fallback.
+5. **Static Analysis & Tests:** Run `flutter analyze` (**0 issues**) and `flutter test` (**all green**) for code changes.

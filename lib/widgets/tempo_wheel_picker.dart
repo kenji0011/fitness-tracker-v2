@@ -314,6 +314,8 @@ class TempoWheelStage extends StatefulWidget {
   final double height;
   final double selectionBandHeight;
   final Color? accentColor;
+  final bool solidStyle;
+  final double bandVerticalOffset;
 
   const TempoWheelStage({
     super.key,
@@ -321,6 +323,8 @@ class TempoWheelStage extends StatefulWidget {
     this.height = 224,
     this.selectionBandHeight = 54,
     this.accentColor,
+    this.solidStyle = false,
+    this.bandVerticalOffset = 11.0,
   });
 
   @override
@@ -362,12 +366,13 @@ class _TempoWheelStageState extends State<TempoWheelStage> {
     final c = AppColors.of(context);
     final isDark = c.isDark;
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final bandTop = (widget.height - widget.selectionBandHeight) / 2 + 11;
+    final bandTop =
+        (widget.height - widget.selectionBandHeight) / 2 + widget.bandVerticalOffset;
 
     return ValueListenableBuilder<TempoAppearanceSettings>(
       valueListenable: TempoAppearanceService.instance.notifier,
       builder: (context, appearance, _) {
-        final useGlass = appearance.useLiquidGlass;
+        final useGlass = !widget.solidStyle && appearance.useLiquidGlass;
         final useLens =
             useGlass && appearance.useGlassRefraction && _routeSettled;
 
@@ -415,17 +420,26 @@ class _TempoWheelStageState extends State<TempoWheelStage> {
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: useGlass
-                            ? (isDark
-                                ? Colors.white.withValues(alpha: 0.065)
-                                : Colors.black.withValues(alpha: 0.042))
-                            : c.searchBg.withValues(alpha: isDark ? 0.72 : 0.75),
-                        borderRadius: BorderRadius.circular(999),
+                        color: widget.solidStyle
+                            ? c.searchBg
+                            : (useGlass
+                                ? (isDark
+                                    ? Colors.white.withValues(alpha: 0.065)
+                                    : Colors.black.withValues(alpha: 0.042))
+                                : c.searchBg
+                                    .withValues(alpha: isDark ? 0.72 : 0.75)),
+                        borderRadius: BorderRadius.circular(
+                          widget.solidStyle ? 16 : 999,
+                        ),
                         border: !useGlass
                             ? Border.all(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : Colors.black.withValues(alpha: 0.045),
+                                color: widget.solidStyle
+                                    ? (widget.accentColor ?? c.accent)
+                                        .withValues(alpha: isDark ? 0.34 : 0.24)
+                                    : (isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : Colors.black.withValues(alpha: 0.045)),
+                                width: widget.solidStyle ? 1.0 : 1.0,
                               )
                             : null,
                       ),
@@ -452,8 +466,7 @@ class _TempoWheelStageState extends State<TempoWheelStage> {
                   children: widget.children,
                 ),
 
-                // Layer 3 (TOP): Crystal-clear BitChord Liquid Glass magnifying
-                // lens band catching both refraction AND proximity light scatter!
+                // Layer 3 (TOP): Crystal-clear BitChord Liquid Glass magnifying lens band
                 if (useGlass)
                   Positioned(
                     left: 4,
@@ -461,45 +474,39 @@ class _TempoWheelStageState extends State<TempoWheelStage> {
                     top: bandTop,
                     height: widget.selectionBandHeight,
                     child: IgnorePointer(
-                      child: TempoTouchLightEffect(
-                        borderRadius: widget.selectionBandHeight * 0.5,
-                        emitLight: false,
-                        receiveScatter: true,
-                        scatterGain: 1.05,
-                        child: CustomPaint(
-                          foregroundPainter: LiquidGlassRimPainter(
-                            borderRadius: widget.selectionBandHeight * 0.5,
-                            isDark: isDark,
-                            intensity: isDark ? 0.96 : 0.98,
-                            strokeWidth: 1.1,
-                            showTopMeniscus: false,
-                          ),
-                          child: useLens
-                              ? BitChordGlassLensBox(
-                                  program: TempoLiquidShaderCache.program,
-                                  isDark: isDark,
-                                  dpr: dpr,
-                                  useRefractionShader: true,
-                                  frameBuilder: (sz) {
-                                    if (sz.isEmpty) {
-                                      return BitChordLensFrame.inactive;
-                                    }
-                                    return BitChordLensFrame(
-                                      active: true,
-                                      rect: Offset.zero & sz,
-                                      borderRadius: sz.height * 0.5,
-                                      refractionHeightDp: 11.0,
-                                      refractionAmountDp: 13.5,
-                                      depthEffect: 0.48,
-                                      aberration: 0.85,
-                                      rimAlpha: 0.58,
-                                      shadowAlpha: 0.28,
-                                      material: 0.96,
-                                    );
-                                  },
-                                )
-                              : const SizedBox.expand(),
+                      child: CustomPaint(
+                        foregroundPainter: LiquidGlassRimPainter(
+                          borderRadius: widget.selectionBandHeight * 0.5,
+                          isDark: isDark,
+                          intensity: isDark ? 0.96 : 0.98,
+                          strokeWidth: 1.1,
+                          showTopMeniscus: false,
                         ),
+                        child: useLens
+                            ? BitChordGlassLensBox(
+                                program: TempoLiquidShaderCache.program,
+                                isDark: isDark,
+                                dpr: dpr,
+                                useRefractionShader: true,
+                                frameBuilder: (sz) {
+                                  if (sz.isEmpty) {
+                                    return BitChordLensFrame.inactive;
+                                  }
+                                  return BitChordLensFrame(
+                                    active: true,
+                                    rect: Offset.zero & sz,
+                                    borderRadius: sz.height * 0.5,
+                                    refractionHeightDp: 11.0,
+                                    refractionAmountDp: 13.5,
+                                    depthEffect: 0.48,
+                                    aberration: 0.85,
+                                    rimAlpha: 0.58,
+                                    shadowAlpha: 0.28,
+                                    material: 0.96,
+                                  );
+                                },
+                              )
+                            : const SizedBox.expand(),
                       ),
                     ),
                   ),

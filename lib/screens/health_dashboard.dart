@@ -16,12 +16,15 @@ import '../models/local_profile.dart';
 import '../services/active_profile_provider.dart';
 import '../services/appearance_service.dart';
 import '../services/goal_completion_service.dart';
+import '../services/nutrition_store_service.dart';
 import '../services/step_counter_sync.dart';
 import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
 import '../widgets/bmi_detail_popup.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/circular_activity_rings.dart';
+import '../widgets/nutrition_visuals.dart';
+import '../widgets/quick_log_meal_sheet.dart';
 import '../widgets/reorderable_summary_grid.dart';
 import '../widgets/tempo_jigg_icon.dart';
 import '../widgets/tempo_dither_wave_overlay.dart';
@@ -33,6 +36,7 @@ import 'activity_stats_screen.dart';
 import 'add_data_screen.dart';
 import 'manage_summary_features_screen.dart';
 import 'metric_detail_screen.dart';
+import 'nutrition_detail_screen.dart';
 import 'sleep_detail_screen.dart';
 import 'water_detail_screen.dart';
 import 'weight_detail_screen.dart';
@@ -65,6 +69,7 @@ class DailyActivity {
 class HealthDashboard extends StatefulWidget {
   final int refreshVersion;
   final VoidCallback? onSwitchToWorkouts;
+  final VoidCallback? onSwitchToNutrition;
   final VoidCallback? onSwitchToProgress;
   final VoidCallback? onDoubleTapProfileSwitcher;
 
@@ -72,6 +77,7 @@ class HealthDashboard extends StatefulWidget {
     super.key,
     this.refreshVersion = 0,
     this.onSwitchToWorkouts,
+    this.onSwitchToNutrition,
     this.onSwitchToProgress,
     this.onDoubleTapProfileSwitcher,
   });
@@ -89,6 +95,9 @@ class _HealthDashboardState extends State<HealthDashboard>
   List<String> _enabledSummaryFeatures = kDefaultSummaryFeatureIds;
   List<BodyMetricPoint> _waterPoints = const [];
   int _waterGoalMl = 2500;
+  DailyNutritionSummary? _todayNutrition;
+  NutritionTargets _nutritionTargets = NutritionTargets.defaults;
+  FastingState _fastingState = FastingState.initial;
   bool _isLoading = true;
   bool _pedometerActive = false;
   bool _liveStepsEnabled = false;
@@ -207,6 +216,10 @@ class _HealthDashboardState extends State<HealthDashboard>
     if (profileId == null || profileId.isEmpty) return;
 
     try {
+      final profileWeight =
+          context.read<ActiveProfileProvider>().activeProfile?.weightKg ?? 0;
+      final nutritionStore = NutritionStoreService.instance;
+      final todayKey = TempoRustDb.todayKey();
       final results = await Future.wait([
         _db.getDashboardSummary(profileId),
         _db.getSetting('weight_unit_$profileId'),
@@ -214,6 +227,10 @@ class _HealthDashboardState extends State<HealthDashboard>
         _db.getBodyMetricHistory(profileId, 'water', limit: 200),
         _db.getSetting('water_goal_ml_$profileId'),
         StepCounterSync.isLiveEnabled(profileId),
+        nutritionStore.loadAllEntries(profileId),
+        nutritionStore.loadTargets(profileId, fallbackWeightKg: profileWeight),
+        nutritionStore.loadFasting(profileId),
+        _db.getSetting('summary_nutrition_introduced_$profileId'),
       ]);
       if (!mounted) return;
       final summary = results[0] as LocalDashboardSummary;
@@ -222,14 +239,49 @@ class _HealthDashboardState extends State<HealthDashboard>
       final waterPts = results[3] as List<BodyMetricPoint>;
       final savedWaterGoal = int.tryParse((results[4] as String?) ?? '');
       final liveEnabled = results[5] as bool;
+      final nutritionEntries = results[6] as List<NutritionEntry>;
+      final nutritionTargets = results[7] as NutritionTargets;
+      final fastingState = results[8] as FastingState;
+      final nutritionIntroduced = results[9] as String?;
+
+      var enabledFeatures = List<String>.from(
+        parseSummaryFeatureIds(savedFeatures),
+      );
+      if (savedFeatures != null &&
+          savedFeatures.isNotEmpty &&
+          nutritionIntroduced != '1') {
+        if (!enabledFeatures.contains('nutrition')) {
+          final insertAt = enabledFeatures.length >= 2 ? 2 : enabledFeatures.length;
+          enabledFeatures.insert(insertAt, 'nutrition');
+          unawaited(
+            _db.setSetting(
+              'summary_features_$profileId',
+              jsonEncode(enabledFeatures),
+            ),
+          );
+        }
+        unawaited(
+          _db.setSetting('summary_nutrition_introduced_$profileId', '1'),
+        );
+      }
+
+      final todayNutrition = NutritionStoreService.summarizeDay(
+        dateKey: todayKey,
+        allEntries: nutritionEntries,
+        targets: nutritionTargets,
+      );
+
       setState(() {
         _summary = summary;
         _weightUnit = savedUnit == 'lb' ? 'lb' : 'kg';
-        _enabledSummaryFeatures = parseSummaryFeatureIds(savedFeatures);
+        _enabledSummaryFeatures = enabledFeatures;
         _waterPoints = waterPts;
         _waterGoalMl =
             (savedWaterGoal != null && savedWaterGoal >= 500) ? savedWaterGoal : 2500;
         _liveStepsEnabled = liveEnabled;
+        _todayNutrition = todayNutrition;
+        _nutritionTargets = nutritionTargets;
+        _fastingState = fastingState;
         _isLoading = false;
       });
       await _syncPedometerStream();
@@ -391,6 +443,7 @@ class _HealthDashboardState extends State<HealthDashboard>
           'summary_features_$profileId',
           jsonEncode(updated),
         );
+        await _db.setSetting('summary_nutrition_introduced_$profileId', '1');
       }
       if (!mounted) return;
       setState(() => _enabledSummaryFeatures = updated);
@@ -431,6 +484,25 @@ class _HealthDashboardState extends State<HealthDashboard>
       builder: (_) => const ActivityStatsScreen(),
     );
     if (mounted) _loadDashboard();
+  }
+
+  Future<void> _quickLogMeal() async {
+    final provider = context.read<ActiveProfileProvider>();
+    final pid = provider.activeProfileId;
+    if (pid == null) return;
+    HapticFeedback.selectionClick();
+    final logged = await showQuickLogMealSheet(
+      context: context,
+      profileId: pid,
+      dateKey: TempoRustDb.todayKey(),
+    );
+    if (logged != null && mounted) {
+      provider.notifyDataChanged();
+      await _loadDashboard();
+      if (mounted) {
+        showTempoToast(context, 'Logged ${logged.name} (${logged.calories} kcal)');
+      }
+    }
   }
 
   Future<void> _quickAddWater250() async {
@@ -478,55 +550,66 @@ class _HealthDashboardState extends State<HealthDashboard>
     final stepProgress = (today.steps / stepGoal).clamp(0.0, 1.0);
     final minProgress = (today.minutes / minGoal).clamp(0.0, 1.0);
 
+    final topInset = MediaQuery.paddingOf(context).top;
+
     return Scaffold(
       backgroundColor: c.scaffold,
       body: _isLoading && _summary == null
           ? Center(child: CupertinoActivityIndicator(color: c.accent))
-          : RefreshIndicator(
-              color: c.accent,
-              edgeOffset: MediaQuery.paddingOf(context).top + 56,
-              onRefresh: _loadDashboard,
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  TempoSliverHeader(
-                    title: 'Summary',
-                    actions: [
-                      TempoHeaderAction(
-                        buttonKey: _addDataHintKey,
-                        tooltip: 'Log Health Data',
-                        onPressed: () => _openAddData(
-                          sourceKey: _addDataHintKey,
-                          borderRadius: 999,
-                        ),
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          size: 22,
-                          color: c.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
-                    sliver: SliverList.list(
-                      children: [
-                        // --- Hero Tilted Concentric Oval Activity Rings ---
-                        Center(
-                          child: KeyedSubtree(
-                            key: _ovalRingsHintKey,
-                            child: RepaintBoundary(
-                              child: CircularActivityRings(
-                                size: 242,
-                                caloriesProgress: calProgress,
-                                stepsProgress: stepProgress,
-                                minutesProgress: minProgress,
-                                onRingTap: (_) => _openActivityStats(),
-                              ),
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                RefreshIndicator(
+                  color: c.accent,
+                  edgeOffset: topInset + 56,
+                  onRefresh: _loadDashboard,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      TempoSliverHeader(
+                        title: 'Summary',
+                        actions: [
+                          TempoHeaderAction(
+                            buttonKey: _addDataHintKey,
+                            tooltip: 'Log Health Data',
+                            onPressed: () => _openAddData(
+                              sourceKey: _addDataHintKey,
+                              borderRadius: 999,
+                            ),
+                            icon: Icon(
+                              CupertinoIcons.add,
+                              size: 22,
+                              color: c.textPrimary,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 10),
+                        ],
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
+                        sliver: SliverList.list(
+                          children: [
+                            // --- Hero Tilted Concentric Oval Activity Rings ---
+                            Center(
+                              child: SizedBox(
+                                width: 296,
+                                height: 242,
+                                child: Center(
+                                  child: KeyedSubtree(
+                                    key: _ovalRingsHintKey,
+                                    child: RepaintBoundary(
+                                      child: CircularActivityRings(
+                                        size: 242,
+                                        caloriesProgress: calProgress,
+                                        stepsProgress: stepProgress,
+                                        minutesProgress: minProgress,
+                                        onRingTap: (_) => _openActivityStats(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
 
                     // --- Minimal Tempo Daily Activity Snapshot Card ---
                     TempoDitherWaveCard(
@@ -538,65 +621,80 @@ class _HealthDashboardState extends State<HealthDashboard>
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                         child: Column(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _RingMetricColumn(
-                                  icon: CupertinoIcons.flame_fill,
-                                  accentColor: const Color(0xFFF36432),
-                                  title: 'Calories',
-                                  value: NumberFormat('#,###')
-                                      .format(today.calories),
-                                  goalText:
-                                      '${NumberFormat('#,###').format(calGoal)} kcal',
-                                  progress: calProgress,
-                                  isHighlighted: false,
-                                  onTap: (colCtx) => _openUnifiedMetric(
-                                    TempoMetricKind.calories,
-                                    sourceContext: colCtx,
-                                    borderRadius: 16,
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(
+                                  child: _RingMetricColumn(
+                                    icon: CupertinoIcons.flame_fill,
+                                    accentColor: const Color(0xFFF36432),
+                                    title: 'Calories',
+                                    value: NumberFormat('#,###')
+                                        .format(today.calories),
+                                    goalText:
+                                        '${NumberFormat('#,###').format(calGoal)} kcal',
+                                    progress: calProgress,
+                                    isHighlighted: false,
+                                    onTap: (colCtx) => _openUnifiedMetric(
+                                      TempoMetricKind.calories,
+                                      sourceContext: colCtx,
+                                      borderRadius: 16,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _RingMetricColumn(
-                                  icon: Icons.directions_walk_rounded,
-                                  accentColor: const Color(0xFF93DC2A),
-                                  title: 'Steps',
-                                  value:
-                                      NumberFormat('#,###').format(today.steps),
-                                  goalText: NumberFormat('#,###')
-                                      .format(stepGoal),
-                                  progress: stepProgress,
-                                  isHighlighted: false,
-                                  onTap: (colCtx) => _pedometerActive
-                                      ? _openUnifiedMetric(
-                                          TempoMetricKind.steps,
-                                          sourceContext: colCtx,
-                                          borderRadius: 16,
-                                        )
-                                      : _enableStepsTracking(),
+                                VerticalDivider(
+                                  width: 12,
+                                  thickness: 0.7,
+                                  indent: 6,
+                                  endIndent: 6,
+                                  color: c.divider,
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _RingMetricColumn(
-                                  icon: CupertinoIcons.clock_fill,
-                                  accentColor: const Color(0xFF56B7FF),
-                                  title: 'Activity',
-                                  value: '${today.minutes}',
-                                  goalText: '$minGoal min',
-                                  progress: minProgress,
-                                  isHighlighted: false,
-                                  onTap: (colCtx) => _openUnifiedMetric(
-                                    TempoMetricKind.minutes,
-                                    sourceContext: colCtx,
-                                    borderRadius: 16,
+                                Expanded(
+                                  child: _RingMetricColumn(
+                                    icon: Icons.directions_walk_rounded,
+                                    accentColor: const Color(0xFF93DC2A),
+                                    title: 'Steps',
+                                    value: NumberFormat('#,###')
+                                        .format(today.steps),
+                                    goalText: NumberFormat('#,###')
+                                        .format(stepGoal),
+                                    progress: stepProgress,
+                                    isHighlighted: false,
+                                    onTap: (colCtx) => _pedometerActive
+                                        ? _openUnifiedMetric(
+                                            TempoMetricKind.steps,
+                                            sourceContext: colCtx,
+                                            borderRadius: 16,
+                                          )
+                                        : _enableStepsTracking(),
                                   ),
                                 ),
-                              ),
-                            ],
+                                VerticalDivider(
+                                  width: 12,
+                                  thickness: 0.7,
+                                  indent: 6,
+                                  endIndent: 6,
+                                  color: c.divider,
+                                ),
+                                Expanded(
+                                  child: _RingMetricColumn(
+                                    icon: CupertinoIcons.clock_fill,
+                                    accentColor: const Color(0xFF56B7FF),
+                                    title: 'Activity',
+                                    value: '${today.minutes}',
+                                    goalText: '$minGoal min',
+                                    progress: minProgress,
+                                    isHighlighted: false,
+                                    onTap: (colCtx) => _openUnifiedMetric(
+                                      TempoMetricKind.minutes,
+                                      sourceContext: colCtx,
+                                      borderRadius: 16,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -660,7 +758,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 : null,
                             subtitle: (profile?.sleepHours ?? 0) > 0
                                 ? _latestTimeLabel(sleepPts)
-                                : 'Log nightly sleep to track recovery',
+                                : 'No data',
                             chart: _VerticalTickVisualizer(
                               values: sleepPts.map((e) => e.value).toList(),
                               activeColor: const Color(0xFF6B63F6),
@@ -687,7 +785,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 : null,
                             subtitle: (profile?.weightKg ?? 0) > 0
                                 ? _latestTimeLabel(weightPts)
-                                : 'Tap to record your weight',
+                                : 'No data',
                             chart: _SmoothAreaSparkline(
                               points: weightPts,
                               lineColor: const Color(0xFF4CD964),
@@ -702,6 +800,61 @@ class _HealthDashboardState extends State<HealthDashboard>
                               if (mounted) _loadDashboard();
                             },
                           ),
+                          'nutrition': (glassDrag) {
+                            final nut = _todayNutrition;
+                            final cal = nut?.calories ?? 0;
+                            final pro = nut?.proteinG ?? 0.0;
+                            final carb = nut?.carbsG ?? 0.0;
+                            final fat = nut?.fatG ?? 0.0;
+                            final fastDur = _fastingState.elapsed();
+                            final subtitle = _fastingState.isActive
+                                ? 'Fasting ${fastDur.inHours}h ${fastDur.inMinutes.remainder(60)}m'
+                                : (cal > 0
+                                    ? 'Goal ${NumberFormat('#,###').format(_nutritionTargets.calories)} kcal'
+                                    : 'No data');
+                            return _HealthGridTile(
+                              isGlassDragging: glassDrag,
+                              badgeIcon: Icons.eco_rounded,
+                              badgeColor: const Color(0xFFFF6A24),
+                              title: 'Nutrition',
+                              trailingPill: 'Log',
+                              onTrailingPillTap: (_) => _quickLogMeal(),
+                              primaryValue: cal > 0
+                                  ? '${NumberFormat('#,###').format(cal)} kcal'
+                                  : null,
+                              subtitle: subtitle,
+                              chart: SummaryMacroBarCluster(
+                                proteinProgress: pro /
+                                    (_nutritionTargets.proteinG > 0
+                                        ? _nutritionTargets.proteinG
+                                        : 1),
+                                carbsProgress: carb /
+                                    (_nutritionTargets.carbsG > 0
+                                        ? _nutritionTargets.carbsG
+                                        : 1),
+                                fatProgress: fat /
+                                    (_nutritionTargets.fatG > 0
+                                        ? _nutritionTargets.fatG
+                                        : 1),
+                                proteinG: pro.round(),
+                                carbsG: carb.round(),
+                                fatG: fat.round(),
+                              ),
+                              onTap: (tileCtx) async {
+                                if (widget.onSwitchToNutrition != null) {
+                                  widget.onSwitchToNutrition!();
+                                  return;
+                                }
+                                await pushTempoMorphRoute<void>(
+                                  context: context,
+                                  sourceContext: tileCtx,
+                                  sourceBorderRadius: 20,
+                                  builder: (_) => const NutritionDetailScreen(),
+                                );
+                                if (mounted) _loadDashboard();
+                              },
+                            );
+                          },
                           'bmi': (glassDrag) => _HealthGridTile(
                             isGlassDragging: glassDrag,
                             badgeIcon: CupertinoIcons.heart_fill,
@@ -713,7 +866,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 : null,
                             subtitle: (profile?.bmi ?? 0) > 0
                                 ? '${_bmiLabel(profile!.bmi)} • ${(profile.heightCm).toStringAsFixed(0)} cm'
-                                : 'Add height & weight to calculate',
+                                : 'No data',
                             chart: _MiniBmiTrendChart(
                               weightPoints: weightPts,
                               heightCm: profile?.heightCm ?? 0,
@@ -736,7 +889,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 : null,
                             subtitle: (profile?.waistCm ?? 0) > 0
                                 ? _latestTimeLabel(waistPts)
-                                : 'Tap to track waist size',
+                                : 'No data',
                             chart: _SmoothAreaSparkline(
                               points: waistPts,
                               lineColor: const Color(0xFF3CC29E),
@@ -755,7 +908,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                             title: '7-Day Burn',
                             primaryValue:
                                 '${dailyHistory.take(7).fold<int>(0, (s, d) => s + d.calories)} kcal',
-                            subtitle: 'Last 7 days total',
+                            subtitle: '',
                             chart: _VerticalTickVisualizer(
                               values: _last7DaysCalories(dailyHistory),
                               activeColor: const Color(0xFFF39C2E),
@@ -779,7 +932,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                             subtitle:
                                 (_summary?.recentWorkouts.isNotEmpty ?? false)
                                     ? _summary!.recentWorkouts.first.title
-                                    : 'Tap to start training',
+                                    : 'No sessions',
                             chart: _VerticalTickVisualizer(
                               values: _last7DaysWorkouts(dailyHistory),
                               activeColor: const Color(0xFFE8527A),
@@ -909,6 +1062,8 @@ class _HealthDashboardState extends State<HealthDashboard>
                   ),
                 ],
               ),
+            ),
+              ],
             ),
     );
   }

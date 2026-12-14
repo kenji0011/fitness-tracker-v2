@@ -263,7 +263,7 @@ class _AddDataScreenState extends State<AddDataScreen> {
       case 'sleep':
         return (
           value: '${_sleepHrsIdx}h ${_sleepMinsIdx.toString().padLeft(2, '0')}m',
-          unit: 'rest',
+          unit: '',
         );
       case 'minutes':
         final total = _actHrsIdx * 60 + _actMinsIdx;
@@ -271,7 +271,7 @@ class _AddDataScreenState extends State<AddDataScreen> {
           value: _actHrsIdx > 0
               ? '${_actHrsIdx}h ${_actMinsIdx.toString().padLeft(2, '0')}m'
               : '$total',
-          unit: _actHrsIdx > 0 ? '($total min)' : 'min',
+          unit: _actHrsIdx > 0 ? '' : 'min',
         );
       case 'steps':
         final total = _stepsKIdx * 1000 + _stepsHIdx * 100;
@@ -634,9 +634,9 @@ class _AddDataScreenState extends State<AddDataScreen> {
     }
   }
 
-  Widget _separatorSymbol(String symbol, AppColors c) {
+  Widget _separatorSymbol(String symbol, AppColors c, {bool withHeader = false}) {
     return Padding(
-      padding: const EdgeInsets.only(top: 22, left: 2, right: 2),
+      padding: EdgeInsets.only(top: withHeader ? 22 : 0, left: 2, right: 2),
       child: Text(
         symbol,
         style: TextStyle(
@@ -649,20 +649,6 @@ class _AddDataScreenState extends State<AddDataScreen> {
     );
   }
 
-  Widget _inlineUnit(String unit, AppColors c) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 24, left: 6),
-      child: Text(
-        unit,
-        style: TextStyle(
-          color: c.textSecondary,
-          fontSize: 16.5,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
   Widget _buildWheelForSelectedMetric(AppColors c) {
     final accent = _meta.color;
     switch (_selectedMetric) {
@@ -670,6 +656,8 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: const ValueKey('wheel_sleep'),
           accentColor: accent,
+          solidStyle: true,
+          bandVerticalOffset: 11.0,
           children: [
             TempoWheelColumn(
               key: const ValueKey('sleep_hrs_col'),
@@ -681,7 +669,7 @@ class _AddDataScreenState extends State<AddDataScreen> {
               offAxisFraction: -0.14,
               onSelectedIndexChanged: (i) => setState(() => _sleepHrsIdx = i),
             ),
-            _separatorSymbol(':', c),
+            _separatorSymbol(':', c, withHeader: true),
             TempoWheelColumn(
               key: const ValueKey('sleep_min_col'),
               headerLabel: 'MIN',
@@ -699,6 +687,8 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: const ValueKey('wheel_minutes'),
           accentColor: accent,
+          solidStyle: true,
+          bandVerticalOffset: 11.0,
           children: [
             TempoWheelColumn(
               key: const ValueKey('act_hrs_col'),
@@ -710,7 +700,7 @@ class _AddDataScreenState extends State<AddDataScreen> {
               offAxisFraction: -0.14,
               onSelectedIndexChanged: (i) => setState(() => _actHrsIdx = i),
             ),
-            _separatorSymbol(':', c),
+            _separatorSymbol(':', c, withHeader: true),
             TempoWheelColumn(
               key: const ValueKey('act_min_col'),
               headerLabel: 'MIN',
@@ -729,13 +719,15 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: ValueKey('wheel_weight_$_weightUnit'),
           accentColor: accent,
+          solidStyle: true,
+          height: 204,
+          bandVerticalOffset: 0.0,
           children: [
             TempoWheelColumn(
               key: ValueKey('weight_whole_$_weightUnit'),
-              headerLabel: _weightUnit.toUpperCase(),
               items: wholeList,
               initialIndex: _weightWholeIdx.clamp(0, wholeList.length - 1),
-              width: 102,
+              width: 108,
               offAxisFraction: -0.14,
               onSelectedIndexChanged: (i) =>
                   setState(() => _weightWholeIdx = i),
@@ -743,15 +735,13 @@ class _AddDataScreenState extends State<AddDataScreen> {
             _separatorSymbol('.', c),
             TempoWheelColumn(
               key: const ValueKey('weight_dec'),
-              headerLabel: '.0',
               items: _tenths,
               initialIndex: _weightDecIdx,
               looping: true,
-              width: 68,
+              width: 72,
               offAxisFraction: 0.14,
               onSelectedIndexChanged: (i) => setState(() => _weightDecIdx = i),
             ),
-            _inlineUnit(_weightUnit, c),
           ],
         );
 
@@ -759,13 +749,15 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: const ValueKey('wheel_waist'),
           accentColor: accent,
+          solidStyle: true,
+          height: 204,
+          bandVerticalOffset: 0.0,
           children: [
             TempoWheelColumn(
               key: const ValueKey('waist_whole'),
-              headerLabel: 'CM',
               items: _waistWhole,
               initialIndex: _waistWholeIdx,
-              width: 98,
+              width: 104,
               offAxisFraction: -0.14,
               onSelectedIndexChanged: (i) =>
                   setState(() => _waistWholeIdx = i),
@@ -773,15 +765,13 @@ class _AddDataScreenState extends State<AddDataScreen> {
             _separatorSymbol('.', c),
             TempoWheelColumn(
               key: const ValueKey('waist_dec'),
-              headerLabel: '.0',
               items: _tenths,
               initialIndex: _waistDecIdx,
               looping: true,
-              width: 68,
+              width: 72,
               offAxisFraction: 0.14,
               onSelectedIndexChanged: (i) => setState(() => _waistDecIdx = i),
             ),
-            _inlineUnit('cm', c),
           ],
         );
 
@@ -789,28 +779,28 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: const ValueKey('wheel_steps'),
           accentColor: accent,
+          solidStyle: true,
+          height: 204,
+          bandVerticalOffset: 0.0,
           children: [
             TempoWheelColumn(
               key: const ValueKey('steps_k'),
-              headerLabel: 'THOUSANDS',
               items: _stepThousands,
               initialIndex: _stepsKIdx,
-              width: 84,
+              width: 88,
               offAxisFraction: -0.14,
               onSelectedIndexChanged: (i) => setState(() => _stepsKIdx = i),
             ),
             _separatorSymbol(',', c),
             TempoWheelColumn(
               key: const ValueKey('steps_h'),
-              headerLabel: 'HUNDREDS',
               items: _stepHundreds,
               initialIndex: _stepsHIdx,
               looping: true,
-              width: 104,
+              width: 108,
               offAxisFraction: 0.14,
               onSelectedIndexChanged: (i) => setState(() => _stepsHIdx = i),
             ),
-            _inlineUnit('steps', c),
           ],
         );
 
@@ -818,17 +808,18 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: const ValueKey('wheel_calories'),
           accentColor: accent,
+          solidStyle: true,
+          height: 204,
+          bandVerticalOffset: 0.0,
           children: [
             TempoWheelColumn(
               key: const ValueKey('cal_col'),
-              headerLabel: 'ENERGY',
               items: _calorieSteps,
               initialIndex: _calIdx,
-              width: 142,
-              fontSize: 37,
+              width: 164,
+              fontSize: 38,
               onSelectedIndexChanged: (i) => setState(() => _calIdx = i),
             ),
-            _inlineUnit('kcal', c),
           ],
         );
 
@@ -836,17 +827,18 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: const ValueKey('wheel_water'),
           accentColor: accent,
+          solidStyle: true,
+          height: 204,
+          bandVerticalOffset: 0.0,
           children: [
             TempoWheelColumn(
               key: const ValueKey('water_col'),
-              headerLabel: 'VOLUME',
               items: _waterMlSteps,
               initialIndex: _waterIdx,
-              width: 142,
-              fontSize: 37,
+              width: 164,
+              fontSize: 38,
               onSelectedIndexChanged: (i) => setState(() => _waterIdx = i),
             ),
-            _inlineUnit('ml', c),
           ],
         );
 
@@ -855,17 +847,18 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return TempoWheelStage(
           key: const ValueKey('wheel_height'),
           accentColor: accent,
+          solidStyle: true,
+          height: 204,
+          bandVerticalOffset: 0.0,
           children: [
             TempoWheelColumn(
               key: const ValueKey('height_col'),
-              headerLabel: 'HEIGHT',
               items: _heightCm,
               initialIndex: _heightIdx,
-              width: 132,
-              fontSize: 37,
+              width: 154,
+              fontSize: 38,
               onSelectedIndexChanged: (i) => setState(() => _heightIdx = i),
             ),
-            _inlineUnit('cm', c),
           ],
         );
     }
@@ -873,13 +866,13 @@ class _AddDataScreenState extends State<AddDataScreen> {
 
   Widget _buildMetricRail(AppColors c) {
     return SizedBox(
-      height: 50,
+      height: 46,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 18),
         itemCount: _metrics.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 9),
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, idx) {
           final m = _metrics[idx];
           final selected = m.key == _selectedMetric;
@@ -895,72 +888,47 @@ class _AddDataScreenState extends State<AddDataScreen> {
               });
             },
             child: Center(
-              child: TempoTouchLightEffect(
-                borderRadius: 999,
-                isAccentSurface: selected,
-                intensity: 0.94,
-                scatterGain: 1.08,
-                child: CustomPaint(
-                  foregroundPainter: LiquidGlassRimPainter(
-                    borderRadius: 999,
-                    isDark: c.isDark,
-                    intensity: selected ? 1.18 : 0.72,
-                    strokeWidth: selected ? 1.15 : 0.9,
-                    showTopMeniscus: false,
-                    tintColor: selected ? m.color : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                decoration: BoxDecoration(
+                  color: selected ? m.color : c.card,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: selected ? m.color : c.cardBorder,
+                    width: 0.85,
                   ),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.fromLTRB(7, 7, 14, 7),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? m.color.withValues(alpha: c.isDark ? 0.25 : 0.14)
-                          : (c.isDark
-                              ? const Color(0xFF1A1B20).withValues(alpha: 0.76)
-                              : Colors.white.withValues(alpha: 0.84)),
-                      borderRadius: BorderRadius.circular(999),
-                      boxShadow: [
-                        BoxShadow(
-                          color: selected
-                              ? m.color.withValues(alpha: c.isDark ? 0.26 : 0.16)
-                              : Colors.black.withValues(
-                                  alpha: c.isDark ? 0.22 : 0.045,
-                                ),
-                          blurRadius: selected ? 14 : 9,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? Colors.white.withValues(alpha: 0.24)
+                            : m.color,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        m.icon,
+                        size: 13.5,
+                        color: Colors.white,
+                      ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                            color: m.color,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            m.icon,
-                            size: 13.5,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          m.label,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontWeight:
-                                selected ? FontWeight.w700 : FontWeight.w500,
-                            fontSize: 13.8,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 8),
+                    Text(
+                      m.label,
+                      style: TextStyle(
+                        color: selected ? Colors.white : c.textPrimary,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -982,47 +950,30 @@ class _AddDataScreenState extends State<AddDataScreen> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: presets[i].onTap,
-              child: TempoTouchLightEffect(
-                borderRadius: 999,
-                isAccentSurface: presets[i].active,
-                intensity: 0.92,
-                scatterGain: 1.06,
-                child: CustomPaint(
-                  foregroundPainter: LiquidGlassRimPainter(
-                    borderRadius: 999,
-                    isDark: c.isDark,
-                    intensity: presets[i].active ? 1.12 : 0.62,
-                    strokeWidth: 0.85,
-                    showTopMeniscus: false,
-                    tintColor: presets[i].active ? meta.color : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: presets[i].active ? meta.color : c.searchBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: presets[i].active
+                        ? meta.color
+                        : c.divider.withValues(alpha: 0.8),
+                    width: 0.8,
                   ),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOutCubic,
-                    height: 36,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: presets[i].active
-                          ? meta.color.withValues(alpha: c.isDark ? 0.24 : 0.14)
-                          : (c.isDark
-                              ? Colors.white.withValues(alpha: 0.065)
-                              : Colors.black.withValues(alpha: 0.042)),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      presets[i].label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color:
-                            presets[i].active ? meta.color : c.textSecondary,
-                        fontSize: 12.6,
-                        fontWeight: presets[i].active
-                            ? FontWeight.w700
-                            : FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+                ),
+                child: Text(
+                  presets[i].label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: presets[i].active ? Colors.white : c.textPrimary,
+                    fontSize: 12.6,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -1081,10 +1032,10 @@ class _AddDataScreenState extends State<AddDataScreen> {
             onBack: () => Navigator.of(context).pop(false),
           ),
 
-          // Horizontal snapping Liquid Glass metric pill rail
+          // Clean Solid Metric Pill Rail
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 10),
+              padding: const EdgeInsets.only(top: 4, bottom: 12),
               child: _buildMetricRail(c),
             ),
           ),
@@ -1095,230 +1046,229 @@ class _AddDataScreenState extends State<AddDataScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                // Sculpted Liquid Glass 3D Wheel Deck
-                LiquidGlassSurface(
-                  borderRadius: 28,
-                  padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Hero Metric Header + Live Tabular Value Readout
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: meta.color,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: meta.color.withValues(alpha: 0.30),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
+                  // Solid Editorial Telemetry & Drum Wheel Card
+                  AppleCard(
+                    borderRadius: 26,
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Top bar: Metric badge + label + optional unit switch + current/goal pill
+                        Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: meta.color,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                meta.icon,
+                                color: Colors.white,
+                                size: 15.5,
+                              ),
                             ),
-                            child: Icon(
-                              meta.icon,
-                              color: Colors.white,
-                              size: 18,
+                            const SizedBox(width: 10),
+                            Text(
+                              meta.label,
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.25,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      meta.label,
-                                      style: TextStyle(
-                                        color: c.textPrimary,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.3,
-                                      ),
-                                    ),
-                                    if (_selectedMetric == 'weight') ...[
-                                      const SizedBox(width: 8),
-                                      GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: _toggleWeightUnit,
-                                        child: TempoTouchLightEffect(
-                                          borderRadius: 999,
-                                          intensity: 0.85,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 3,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: c.isDark
-                                                  ? Colors.white
-                                                      .withValues(alpha: 0.09)
-                                                  : Colors.black
-                                                      .withValues(alpha: 0.055),
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                            ),
-                                            child: Text(
-                                              _weightUnit.toUpperCase(),
-                                              style: TextStyle(
-                                                color: c.textSecondary,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                                if (currentSummary != null)
-                                  Text(
-                                    currentSummary,
-                                    style: TextStyle(
-                                      color: c.textTertiary,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                            if (_selectedMetric == 'weight') ...[
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _toggleWeightUnit,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 3.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.searchBg,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: c.cardBorder,
+                                      width: 0.7,
                                     ),
                                   ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                hero.value,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.6,
-                                  height: 1.05,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                hero.unit,
-                                style: TextStyle(
-                                  color: meta.color,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                  child: Text(
+                                    _weightUnit.toUpperCase(),
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // True 3D Cylindrical Drum Wheel with BitChord Glass Lens
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, anim) => FadeTransition(
-                          opacity: anim,
-                          child: ScaleTransition(
-                            scale: Tween<double>(begin: 0.96, end: 1.0)
-                                .animate(anim),
-                            child: child,
-                          ),
+                            const Spacer(),
+                            if (currentSummary != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.searchBg,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  currentSummary,
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                        child: _buildWheelForSelectedMetric(c),
-                      ),
 
-                      const SizedBox(height: 14),
+                        const SizedBox(height: 16),
 
-                      // Contextual Quick-Adjust Glass Preset Chips
-                      _buildQuickPresetsRow(c, meta),
-                    ],
-                  ),
-                ),
+                        // Expressive Centered Single-Unit Hero Readout
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              hero.value,
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 38,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -1.2,
+                                height: 1.0,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            if (hero.unit.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                hero.unit,
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
 
-                const SizedBox(height: 14),
+                        const SizedBox(height: 14),
+                        Divider(height: 1, color: c.divider),
+                        const SizedBox(height: 10),
 
-                // Unified Liquid Glass Morphing Date Pill (enabled for all 8 metrics!)
-                ValueListenableBuilder<Key?>(
-                  valueListenable: activeTempoCalendarAnchorKey,
-                  builder: (_, activeKey, child) {
-                    final hidden = identical(activeKey, _datePillKey);
-                    return Visibility(
-                      visible: !hidden,
-                      maintainSize: true,
-                      maintainAnimation: true,
-                      maintainState: true,
-                      child: child!,
-                    );
-                  },
-                  child: TempoLiquidButton(
-                    key: _datePillKey,
-                    primary: false,
-                    borderRadius: 20,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    onPressed: _pickDate,
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: meta.color
-                                .withValues(alpha: c.isDark ? 0.22 : 0.12),
-                            shape: BoxShape.circle,
+                        // Clean Solid 3D Cylindrical Drum Wheel
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: ScaleTransition(
+                              scale: Tween<double>(begin: 0.96, end: 1.0)
+                                  .animate(anim),
+                              child: child,
+                            ),
                           ),
-                          child: Icon(
-                            CupertinoIcons.calendar,
-                            size: 16,
-                            color: meta.color,
-                          ),
+                          child: _buildWheelForSelectedMetric(c),
                         ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Date',
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          _formatFriendlyDate(_selectedDate),
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          CupertinoIcons.chevron_right,
-                          size: 14,
-                          color: c.textTertiary,
-                        ),
+
+                        const SizedBox(height: 14),
+
+                        // Solid Quick-Adjust Preset Chips
+                        _buildQuickPresetsRow(c, meta),
                       ],
                     ),
                   ),
-                ),
-              ],
-            ),
+
+                  const SizedBox(height: 12),
+
+                  // Solid Date Selector Card with Solid-Background Calendar Icon
+                  ValueListenableBuilder<Key?>(
+                    valueListenable: activeTempoCalendarAnchorKey,
+                    builder: (_, activeKey, child) {
+                      final hidden = identical(activeKey, _datePillKey);
+                      return Visibility(
+                        visible: !hidden,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: child!,
+                      );
+                    },
+                    child: AppleCard(
+                      key: _datePillKey,
+                      borderRadius: 20,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      onTap: _pickDate,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: meta.color,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.calendar_today_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Date',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            _formatFriendlyDate(_selectedDate),
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            CupertinoIcons.chevron_right,
+                            size: 14,
+                            color: c.textTertiary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../widgets/liquid_glass_surface.dart';
-
 class AppTheme {
   static const Color tempoOrangeLight = Color(0xFFFF6A24);
   static const Color tempoOrangeDark = Color(0xFFFF7A33);
@@ -12,8 +10,8 @@ class AppTheme {
     brightness: Brightness.light,
     scaffoldBackgroundColor: const Color(0xFFF2F2F7),
     primaryColor: tempoOrangeLight,
-    splashFactory: const TempoTouchLightSplashFactory(isDark: false),
-    highlightColor: Colors.transparent,
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: const Color(0x0A000000),
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xFFF2F2F7),
       foregroundColor: Color(0xFF1C1C1E),
@@ -59,9 +57,15 @@ class AppTheme {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: Color(0x0F000000), width: 1),
       ),
     ),
-    dividerColor: const Color(0x14000000),
+    dividerColor: const Color(0x12000000),
+    dividerTheme: const DividerThemeData(
+      color: Color(0x12000000),
+      thickness: 0.8,
+      space: 1,
+    ),
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: Color(0xFF1C1C1E),
@@ -81,17 +85,14 @@ class AppTheme {
       bodyLarge: TextStyle(color: Color(0xFF1C1C1E)),
       bodyMedium: TextStyle(color: Color(0xFF1C1C1E)),
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: const Color(0xFFE9E9EE),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: tempoOrangeLight, width: 1.5),
-      ),
+    inputDecorationTheme: const InputDecorationTheme(
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
     ),
   );
 
@@ -100,8 +101,8 @@ class AppTheme {
     brightness: Brightness.dark,
     scaffoldBackgroundColor: const Color(0xFF000000),
     primaryColor: tempoOrangeDark,
-    splashFactory: const TempoTouchLightSplashFactory(isDark: true),
-    highlightColor: Colors.transparent,
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: const Color(0x0FFFFFFF),
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xFF000000),
       foregroundColor: Colors.white,
@@ -147,9 +148,15 @@ class AppTheme {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: Color(0x1AFFFFFF), width: 1),
       ),
     ),
     dividerColor: const Color(0x1AFFFFFF),
+    dividerTheme: const DividerThemeData(
+      color: Color(0x1AFFFFFF),
+      thickness: 0.8,
+      space: 1,
+    ),
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: Colors.white,
@@ -169,17 +176,14 @@ class AppTheme {
       bodyLarge: TextStyle(color: Colors.white),
       bodyMedium: TextStyle(color: Colors.white),
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: const Color(0xFF2C2C2E),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: tempoOrangeDark, width: 1.5),
-      ),
+    inputDecorationTheme: const InputDecorationTheme(
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      disabledBorder: InputBorder.none,
+      errorBorder: InputBorder.none,
+      focusedErrorBorder: InputBorder.none,
     ),
   );
 }

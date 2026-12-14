@@ -147,29 +147,33 @@ Rect? _captureRect({
   GlobalKey? sourceKey,
   required BuildContext navigatorContext,
 }) {
-  final targetCtx = sourceKey?.currentContext ?? sourceContext;
-  if (targetCtx == null || !targetCtx.mounted) return null;
-  final renderObject = targetCtx.findRenderObject();
-  if (renderObject is! RenderBox ||
-      !renderObject.hasSize ||
-      !renderObject.attached) {
+  try {
+    final targetCtx = sourceKey?.currentContext ?? sourceContext;
+    if (targetCtx == null || !targetCtx.mounted) return null;
+    final renderObject = targetCtx.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        !renderObject.attached) {
+      return null;
+    }
+    final size = renderObject.size;
+    if (size.width <= 1 || size.height <= 1) return null;
+
+    RenderBox? ancestor;
+    if (navigatorContext.mounted) {
+      final overlay = Overlay.maybeOf(navigatorContext);
+      final overlayObj = overlay?.context.findRenderObject();
+      if (overlayObj is RenderBox && overlayObj.attached) {
+        ancestor = overlayObj;
+      }
+    }
+
+    final topLeft = renderObject.localToGlobal(Offset.zero, ancestor: ancestor);
+    if (!topLeft.dx.isFinite || !topLeft.dy.isFinite) return null;
+    return topLeft & size;
+  } catch (_) {
     return null;
   }
-  final size = renderObject.size;
-  if (size.width <= 1 || size.height <= 1) return null;
-
-  RenderBox? ancestor;
-  if (navigatorContext.mounted) {
-    final overlay = Overlay.maybeOf(navigatorContext);
-    final overlayObj = overlay?.context.findRenderObject();
-    if (overlayObj is RenderBox && overlayObj.attached) {
-      ancestor = overlayObj;
-    }
-  }
-
-  final topLeft = renderObject.localToGlobal(Offset.zero, ancestor: ancestor);
-  if (!topLeft.dx.isFinite || !topLeft.dy.isFinite) return null;
-  return topLeft & size;
 }
 
 TempoMorphCardSnapshot? _captureSourceSnapshot({
@@ -306,11 +310,21 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
   bool _attachedStatusListener = false;
   bool _routeDisposed = false;
 
-  // Native Android 14+ Predictive Back live peek state
+  // Hybrid Android 14+ Predictive Back -> 120Hz Morph Dock state
+  static const double _pbControllerTop = 0.998;
+  static const double _pbControllerFloor = 0.50;
+
   PredictiveBackEvent? _pbStartEvent;
   PredictiveBackEvent? _pbCurrentEvent;
-  double _pbCommittedProgress = 0.0;
+  double _pbPeekProgress = 0.0;
+  Rect? _pbLastPeekRect;
+  double _pbLastPeekRadius = 0.0;
+  Rect? _pbCommitStartRect;
+  double _pbCommitStartRadius = 0.0;
   bool _pbCommitting = false;
+  bool _pbCancelling = false;
+  double _pbCancelStartValue = _pbControllerTop;
+  double _pbCancelStartProgress = 0.0;
 
   /// Exposes the most recently painted morph container rect for geometry tests.
   @visibleForTesting
@@ -428,6 +442,18 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
     _syncAnchorSuppression(flying);
     if (status == AnimationStatus.reverse) {
       _ensurePageSnapshotCaptured();
+    } else if (status == AnimationStatus.completed) {
+      // Clear any residual predictive-back cancel/peek state once settled at 1.0
+      // and release any pre-captured page snapshot so future closes stay fresh.
+      _pbCancelling = false;
+      _pbPeekProgress = 0.0;
+      _pbStartEvent = null;
+      _pbCurrentEvent = null;
+      _pbLastPeekRect = null;
+      _pbLastPeekRadius = 0.0;
+      _pageSnapshot?.dispose();
+      _pageSnapshot = null;
+      _scheduledPageSnapshotRetry = false;
     }
   }
 
@@ -520,6 +546,12 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
 
   @override
   bool didPop(T? result) {
+    if (!_pbCommitting) {
+      _pbCancelling = false;
+      _pbCommitStartRect = null;
+      _pbCommitStartRadius = 0.0;
+      controller?.reverseDuration = reverseTransitionDuration;
+    }
     // Freeze the settled destination page into a GPU texture synchronously
     // BEFORE Frame 0 of the reverse animation starts!
     _ensurePageSnapshotCaptured();
@@ -580,16 +612,25 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
   Rect? _resolveSourceRect(Size screen, {required bool isClosing}) {
     if (isClosing) {
       if (!_capturedCloseRect) {
-        _capturedCloseRect = true;
-        final live = liveSourceRectGetter?.call();
+        Rect? live;
+        try {
+          live = liveSourceRectGetter?.call();
+        } catch (_) {
+          live = null;
+        }
         if (live != null && _isReasonablyOnScreen(live, screen)) {
           _cachedCloseRect = live;
         } else if (initialSourceRect != null &&
             _isReasonablyOnScreen(initialSourceRect!, screen)) {
           _cachedCloseRect = initialSourceRect;
         }
+        _capturedCloseRect = true;
       }
-      return _cachedCloseRect;
+      return _cachedCloseRect ??
+          (initialSourceRect != null &&
+                  _isReasonablyOnScreen(initialSourceRect!, screen)
+              ? initialSourceRect
+              : null);
     }
     _capturedCloseRect = false;
     _scheduledCloseRecapture = false;
@@ -618,6 +659,16 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
     required bool hasSourceSnapshot,
   }) {
     final fullRect = Offset.zero & screen;
+    final bool useHybridOrigin =
+        isClosing && _pbCommitting && _pbCommitStartRect != null;
+    final Rect originRect = useHybridOrigin ? _pbCommitStartRect! : fullRect;
+    final double originRadius = useHybridOrigin ? _pbCommitStartRadius : 0.0;
+    // Flutter's TransitionRoute.handleCommitBackGesture() always runs
+    // controller.reverse(from: 1.0), so (1.0 - rawT) spans 0.0 -> 1.0 cleanly
+    // from Frame 0 with zero stall or freeze regardless of drag depth!
+    final double normalizedCloseP =
+        isClosing ? (1.0 - rawT).clamp(0.0, 1.0) : 0.0;
+
     final sourceRect = _resolveSourceRect(screen, isClosing: isClosing) ??
         Rect.fromCenter(
           center: fullRect.center,
@@ -647,11 +698,12 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
           ? 0.5
           : (startRadius / math.max(1.0, sourceSize)).clamp(0.16, 0.5);
       if (isClosing) {
-        final closeP = (1.0 - rawT).clamp(0.0, 1.0);
+        final closeP = normalizedCloseP;
         final szRaw = TempoSpringCurves.dropletCloseSize.transform(closeP);
         final ctRaw = TempoSpringCurves.dropletCloseCenter.transform(closeP);
 
-        // Phase 1 (approach): collapse smoothly from screen -> 1:1 circle/squircle.
+        // Phase 1 (approach): collapse smoothly from originRect (full screen or
+        // released predictive-back peek rect) -> 1:1 circle/squircle.
         // Phase 2 (dock bounce): C1-continuous elastic squish gliding slowly and
         // smoothly back to exact resting 1:1 dimensions!
         final approachRemain =
@@ -662,10 +714,10 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
 
         final wRem = math.pow(approachRemain, 1.02).toDouble();
         final hRem = math.pow(approachRemain, 1.38).toDouble();
-        double curW = ui.lerpDouble(sourceSize, fullRect.width, wRem)!;
+        double curW = ui.lerpDouble(sourceSize, originRect.width, wRem)!;
         double curH = math.max(
           curW,
-          ui.lerpDouble(sourceSize, fullRect.height, hRem)!,
+          ui.lerpDouble(sourceSize, originRect.height, hRem)!,
         );
         final circleU = ((closeP - 0.24) / 0.26).clamp(0.0, 1.0);
         final circleBlend = circleU * circleU * (3.0 - 2.0 * circleU);
@@ -675,13 +727,13 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
 
         // Positional spring overshoot proportional to approach direction (smooth
         // ~3.8px parabolic dock cushion with zero flat clamping or edge clip).
-        final travel = fullRect.center - sourceRect.center;
+        final travel = originRect.center - sourceRect.center;
         final dist = travel.distance;
         final Offset curCenter;
         if (ctRaw <= 1.0 && closeP < 0.54) {
           curCenter = Offset.lerp(
             sourceRect.center,
-            fullRect.center,
+            originRect.center,
             (1.0 - ctRaw).clamp(0.0, 1.0),
           )!;
         } else {
@@ -695,7 +747,8 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
         final maxCurRadius = math.min(curW, curH) / 2.0;
         final targetRadius = math.min(curW, curH) * targetCornerRatio;
         final radBlend = math.pow(approachRemain, 2.2).toDouble();
-        curRadius = (targetRadius * (1.0 - radBlend)).clamp(0.0, maxCurRadius);
+        curRadius = ui.lerpDouble(targetRadius, originRadius, radBlend)!
+            .clamp(0.0, maxCurRadius);
         effectiveFlightT = (1.0 - ctRaw).clamp(0.0, 1.0);
       } else {
         final sizeT =
@@ -728,10 +781,10 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
       }
     } else {
       if (isClosing) {
-        final closeP = (1.0 - rawT).clamp(0.0, 1.0);
+        final closeP = normalizedCloseP;
         final closeRaw = TempoSpringCurves.morphClose.transform(closeP);
         final morphT = (1.0 - closeRaw).clamp(0.0, 1.0);
-        final baseRect = Rect.lerp(sourceRect, fullRect, morphT)!;
+        final baseRect = Rect.lerp(sourceRect, originRect, morphT)!;
         // Subtle tactile card dock cushion (~2.2% elastic settle into card slot).
         final dockDelta = math.min(0.0, 1.0 - closeRaw);
         final cardScale = (1.0 + dockDelta * 0.45).clamp(0.96, 1.02);
@@ -742,8 +795,8 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
         );
         final maxCurRadius = math.min(curRect.width, curRect.height) / 2.0;
         final radBlend = math.pow(morphT, 2.0).toDouble();
-        curRadius =
-            ui.lerpDouble(startRadius, 0.0, radBlend)!.clamp(0.0, maxCurRadius);
+        curRadius = ui.lerpDouble(startRadius, originRadius, radBlend)!
+            .clamp(0.0, maxCurRadius);
         effectiveFlightT = morphT;
       } else {
         final morphT =
@@ -762,7 +815,7 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
     final double snapshotBlurSigma;
 
     if (isClosing) {
-      final closeP = (1.0 - rawT).clamp(0.0, 1.0);
+      final closeP = normalizedCloseP;
       if (isCompactIconOrigin) {
         // Cross-dissolve smoothly from page snapshot into circular glass button
         // or squircle app icon right as it converges to 1:1 (~closeP = 0.34),
@@ -841,14 +894,41 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
     );
   }
 
-  void _commitPredictiveBack(double committedProgress) {
-    _pbCommittedProgress = committedProgress.clamp(0.0, 1.0);
+  void _commitPredictiveBack() {
+    _pbCancelling = false;
     _pbCommitting = true;
+    _pbCommitStartRect = _pbLastPeekRect;
+    _pbCommitStartRadius = _pbLastPeekRadius;
+
+    // Synchronously freeze the settled page into a GPU snapshot and suppress
+    // compact circular/squircle anchor keys BEFORE Frame 0 of the morph flight!
     _ensurePageSnapshotCaptured();
-    controller?.reverseDuration = TempoAnimationSpeedService.instance.scale(
-      const Duration(milliseconds: 220),
-    );
+    if (_shouldSuppressAnchorKey) {
+      _syncAnchorSuppression(true);
+    }
+
+    // Flutter's TransitionRoute.handleCommitBackGesture() calls navigator.pop()
+    // and then immediately restarts controller.reverse(from: upperBound = 1.0)
+    // over reverseDuration — so set reverseDuration directly to the desired
+    // crisp 120Hz morph dock flight duration (zero freeze, zero inflation).
+    final reduced = TempoAppearanceService.instance.reduceAnimation;
+    controller?.reverseDuration = reduced
+        ? const Duration(milliseconds: 110)
+        : TempoAnimationSpeedService.instance.scale(
+            Duration(milliseconds: _isCompactIconKeySource ? 440 : 380),
+          );
     handleCommitBackGesture();
+  }
+
+  void _cancelPredictiveBack() {
+    _pbCommitting = false;
+    _pbCommitStartRect = null;
+    _pbCancelling = true;
+    _pbCancelStartValue =
+        (controller?.value ?? _pbControllerTop).clamp(_pbControllerFloor, _pbControllerTop);
+    _pbCancelStartProgress = _pbPeekProgress;
+    controller?.reverseDuration = reverseTransitionDuration;
+    handleCancelBackGesture();
   }
 
   @override
@@ -868,9 +948,11 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
     final isClosing = animation.status == AnimationStatus.reverse ||
         animation.status == AnimationStatus.dismissed;
     final isPbPeeking = popGestureInProgress && !isClosing && !_pbCommitting;
-    final isPbCommitExit = _pbCommitting && isClosing;
+    final isPbCancelling =
+        _pbCancelling && !popGestureInProgress && !isClosing && rawT < 0.999;
     final isSettled = !isPbPeeking &&
-        !isPbCommitExit &&
+        !isPbCancelling &&
+        !isClosing &&
         rawT >= 0.999 &&
         (animation.status == AnimationStatus.completed ||
             animation.status == AnimationStatus.forward);
@@ -915,35 +997,38 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
       );
     }
 
-    // Native Android 14+ Predictive Back live peek & commit exit using the
-    // EXACT SAME invariant 3-slot Stack spine (0 deactivate calls, 120Hz).
-    if (isPbPeeking || isPbCommitExit) {
-      if (isPbCommitExit) {
-        _ensurePageSnapshotCaptured();
+    // Phase 1: Native Android 14+ Predictive Back live shrink-and-peek (and
+    // smooth spring-back on cancel) using the EXACT SAME invariant 3-slot Stack
+    // spine (0 deactivate calls). On finger release, `_pbCommitting` falls
+    // cleanly into Phase 2 below so the container morphs from `_pbLastPeekRect`
+    // straight back into the original source card / circular button!
+    if (isPbPeeking || isPbCancelling) {
+      final double p;
+      if (isPbPeeking) {
+        p = _pbPeekProgress.clamp(0.0, 1.0);
+      } else {
+        final denom = math.max(0.001, 1.0 - _pbCancelStartValue);
+        final remain = ((1.0 - rawT) / denom).clamp(0.0, 1.0);
+        p = (_pbCancelStartProgress * remain).clamp(0.0, 1.0);
       }
-      final double p = isPbPeeking
-          ? (1.0 - rawT).clamp(0.0, 1.0)
-          : _pbCommittedProgress.clamp(0.0, 1.0);
-      final double exitT =
-          isPbCommitExit ? Curves.easeInCubic.transform((1.0 - rawT).clamp(0.0, 1.0)) : 0.0;
+
       final double eased = Curves.easeOutCubic.transform(p);
-      final double baseScale = ui.lerpDouble(1.0, 0.88, eased)!;
-      final double scale = isPbCommitExit
-          ? ui.lerpDouble(baseScale, baseScale * 0.90, exitT)!
-          : baseScale;
-      final double radius = ui.lerpDouble(0.0, 32.0, (p * 1.6).clamp(0.0, 1.0))!;
+      final double scale = ui.lerpDouble(1.0, 0.86, eased)!;
+      final double radius =
+          ui.lerpDouble(0.0, 32.0, (p * 1.6).clamp(0.0, 1.0))!;
       final swipeLeft =
           (_pbCurrentEvent?.swipeEdge ?? _pbStartEvent?.swipeEdge) !=
               SwipeEdge.right;
       final double maxShiftX =
-          ((screen.width * (1.0 - baseScale)) * 0.5 - 8.0).clamp(0.0, 48.0);
+          ((screen.width * (1.0 - scale)) * 0.5 - 8.0).clamp(0.0, 48.0);
       final double dir = swipeLeft ? 1.0 : -1.0;
-      final double shiftX =
-          dir * (maxShiftX * eased + (isPbCommitExit ? 44.0 * exitT : 0.0));
+      final double shiftX = dir * (maxShiftX * eased);
       final double startY =
           _pbStartEvent?.touchOffset?.dy ?? (screen.height * 0.5);
       final double curY = _pbCurrentEvent?.touchOffset?.dy ?? startY;
-      final double shiftY = ((curY - startY) * 0.08).clamp(-26.0, 26.0);
+      final double shiftY =
+          (((curY - startY) * 0.08).clamp(-26.0, 26.0)) *
+              (isPbCancelling ? eased : 1.0);
 
       final double curW = screen.width * scale;
       final double curH = screen.height * scale;
@@ -956,16 +1041,13 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
         height: curH,
       );
       _lastMorphRect = peekRect;
+      _pbLastPeekRect = peekRect;
+      _pbLastPeekRadius = radius;
 
-      final double pageAlpha = isPbCommitExit ? (1.0 - exitT).clamp(0.0, 1.0) : 1.0;
       final double scrimAlpha =
-          (c.isDark ? 0.30 : 0.16) * (1.0 - eased * 0.45) * pageAlpha;
-      final activeSnap = (_pageSnapshot != null &&
-              _pageSnapshot!.isUsable &&
-              _pageSnapshot!.capturedIsDark == c.isDark)
-          ? _pageSnapshot
-          : null;
-      final bool useSnapForExit = isPbCommitExit && activeSnap != null;
+          (c.isDark ? 0.32 : 0.14) * (1.0 - eased * 0.30);
+      final double shadowAlpha =
+          (c.isDark ? 0.44 : 0.18) * (p > 0.005 ? 1.0 : 0.0);
 
       final pbMatrix = Matrix4.identity()
         ..translateByDouble(peekRect.left, peekRect.top, 0.0, 1.0)
@@ -984,20 +1066,20 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
                   cardRect: peekRect,
                   radius: radius,
                   scrimAlpha: scrimAlpha,
-                  shadowAlpha: (c.isDark ? 0.44 : 0.18) * pageAlpha,
+                  shadowAlpha: shadowAlpha,
                 ),
               ),
             ),
             ClipRRect(
               key: const ValueKey<String>('tempo_morph_live_page'),
-              clipBehavior: useSnapForExit ? Clip.none : Clip.antiAlias,
-              clipper: useSnapForExit ? null : _MorphRRectClipper(peekRect, radius),
+              clipBehavior: radius > 0.5 ? Clip.antiAlias : Clip.none,
+              clipper: radius > 0.5 ? _MorphRRectClipper(peekRect, radius) : null,
               child: Transform(
-                transform: useSnapForExit ? Matrix4.identity() : pbMatrix,
+                transform: pbMatrix,
                 child: IgnorePointer(
                   ignoring: true,
                   child: Offstage(
-                    offstage: useSnapForExit,
+                    offstage: false,
                     child: RepaintBoundary(
                       key: _pageBoundaryKey,
                       child: child,
@@ -1006,18 +1088,9 @@ class TempoMorphPageRoute<T> extends PageRoute<T> {
                 ),
               ),
             ),
-            IgnorePointer(
-              key: const ValueKey<String>('tempo_morph_overlay'),
-              child: CustomPaint(
-                painter: useSnapForExit
-                    ? _PredictiveBackCommitSnapshotPainter(
-                        snapshot: activeSnap,
-                        cardRect: peekRect,
-                        radius: radius,
-                        opacity: pageAlpha,
-                      )
-                    : null,
-              ),
+            const IgnorePointer(
+              key: ValueKey<String>('tempo_morph_overlay'),
+              child: CustomPaint(painter: null),
             ),
           ],
         ),
@@ -1190,6 +1263,8 @@ class _TempoPredictiveBackDetector extends StatefulWidget {
 
 class _TempoPredictiveBackDetectorState
     extends State<_TempoPredictiveBackDetector> with WidgetsBindingObserver {
+  bool _ownsBackGesture = false;
+
   bool get _canStartPredictiveBack =>
       widget.route.isCurrent && widget.route.popGestureEnabled;
 
@@ -1201,6 +1276,7 @@ class _TempoPredictiveBackDetectorState
 
   @override
   void dispose() {
+    _ownsBackGesture = false;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1208,39 +1284,57 @@ class _TempoPredictiveBackDetectorState
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     if (backEvent.isButtonEvent || !_canStartPredictiveBack) {
+      _ownsBackGesture = false;
       return false;
     }
+    _ownsBackGesture = true;
+    // Capture a full-resolution unscaled GPU texture of the settled page
+    // before shrink-and-peek begins so release-to-morph has zero hitch.
+    widget.route._ensurePageSnapshotCaptured();
     widget.route._pbCommitting = false;
+    widget.route._pbCancelling = false;
+    widget.route._pbCommitStartRect = null;
     widget.route._pbStartEvent = backEvent;
     widget.route._pbCurrentEvent = backEvent;
-    // Clamp below 1.0 immediately so Flutter's Overlay un-hides the previous
-    // route underneath on Frame 0 for instant live peeking!
-    final initialValue = (1.0 - backEvent.progress).clamp(0.0, 0.998);
-    widget.route.handleStartBackGesture(progress: initialValue);
+    final p = backEvent.progress.clamp(0.0, 1.0);
+    widget.route._pbPeekProgress = p;
+    // Map controller to [0.998 .. 0.50]: < 1.0 reveals the previous route
+    // immediately on Frame 0, while >= 0.50 guarantees stable peek state.
+    final ctrlVal = ui.lerpDouble(
+      TempoMorphPageRoute._pbControllerTop,
+      TempoMorphPageRoute._pbControllerFloor,
+      p,
+    )!;
+    widget.route.handleStartBackGesture(progress: ctrlVal);
     return true;
   }
 
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
-    if (!widget.route.isCurrent) return;
+    if (!_ownsBackGesture || !widget.route.isCurrent) return;
     widget.route._pbCurrentEvent = backEvent;
-    final nextValue = (1.0 - backEvent.progress).clamp(0.0, 0.998);
-    widget.route.handleUpdateBackGestureProgress(progress: nextValue);
+    final p = backEvent.progress.clamp(0.0, 1.0);
+    widget.route._pbPeekProgress = p;
+    final ctrlVal = ui.lerpDouble(
+      TempoMorphPageRoute._pbControllerTop,
+      TempoMorphPageRoute._pbControllerFloor,
+      p,
+    )!;
+    widget.route.handleUpdateBackGestureProgress(progress: ctrlVal);
   }
 
   @override
   void handleCancelBackGesture() {
-    widget.route._pbCommitting = false;
-    widget.route.handleCancelBackGesture();
-    widget.route._pbStartEvent = null;
-    widget.route._pbCurrentEvent = null;
+    if (!_ownsBackGesture) return;
+    _ownsBackGesture = false;
+    widget.route._cancelPredictiveBack();
   }
 
   @override
   void handleCommitBackGesture() {
-    widget.route._commitPredictiveBack(
-      widget.route._pbCurrentEvent?.progress ?? 0.35,
-    );
+    if (!_ownsBackGesture) return;
+    _ownsBackGesture = false;
+    widget.route._commitPredictiveBack();
   }
 
   @override
@@ -1288,46 +1382,6 @@ class _PredictiveBackBackdropPainter extends CustomPainter {
       oldDelegate.radius != radius ||
       oldDelegate.scrimAlpha != scrimAlpha ||
       oldDelegate.shadowAlpha != shadowAlpha;
-}
-
-class _PredictiveBackCommitSnapshotPainter extends CustomPainter {
-  final TempoMorphCardSnapshot snapshot;
-  final Rect cardRect;
-  final double radius;
-  final double opacity;
-
-  const _PredictiveBackCommitSnapshotPainter({
-    required this.snapshot,
-    required this.cardRect,
-    required this.radius,
-    required this.opacity,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (!snapshot.isUsable || opacity <= 0.002) return;
-    final rrect = RRect.fromRectAndRadius(cardRect, Radius.circular(radius));
-    canvas.save();
-    canvas.clipRRect(rrect);
-    canvas.drawImageRect(
-      snapshot.image,
-      snapshot.srcRect,
-      cardRect,
-      Paint()
-        ..color = Colors.white.withValues(alpha: opacity)
-        ..filterQuality = FilterQuality.medium,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(
-    covariant _PredictiveBackCommitSnapshotPainter oldDelegate,
-  ) =>
-      oldDelegate.cardRect != cardRect ||
-      oldDelegate.radius != radius ||
-      oldDelegate.opacity != opacity ||
-      !identical(oldDelegate.snapshot, snapshot);
 }
 
 class _MorphFrameGeometry {

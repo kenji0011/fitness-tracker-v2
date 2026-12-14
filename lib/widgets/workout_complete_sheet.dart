@@ -5,6 +5,7 @@ import '../theme/app_colors.dart';
 import 'ios_stretch_sheet.dart';
 import 'liquid_glass_surface.dart';
 import 'tempo_dither_wave_overlay.dart';
+import 'tempo_minimal_primitives.dart';
 
 /// Celebratory post-workout Liquid Glass summary sheet aligned with Tempo's
 /// iOS 27 / HyperOS 3 design system (zero emojis, zero bullets).
@@ -16,6 +17,7 @@ Future<bool> showWorkoutCompleteSheet({
   required int totalExercises,
   required int caloriesBurned,
   required int setsLoggedCount,
+  int prCount = 0,
 }) async {
   final c = AppColors.of(context, listen: false);
   final shouldShare = await showTempoSheet<bool>(
@@ -30,6 +32,7 @@ Future<bool> showWorkoutCompleteSheet({
       totalExercises: totalExercises,
       caloriesBurned: caloriesBurned,
       setsLoggedCount: setsLoggedCount,
+      prCount: prCount,
     ),
   );
   return shouldShare == true;
@@ -42,6 +45,7 @@ class _WorkoutCompleteSheetBody extends StatefulWidget {
   final int totalExercises;
   final int caloriesBurned;
   final int setsLoggedCount;
+  final int prCount;
 
   const _WorkoutCompleteSheetBody({
     required this.workoutTitle,
@@ -50,6 +54,7 @@ class _WorkoutCompleteSheetBody extends StatefulWidget {
     required this.totalExercises,
     required this.caloriesBurned,
     required this.setsLoggedCount,
+    this.prCount = 0,
   });
 
   @override
@@ -94,23 +99,39 @@ class _WorkoutCompleteSheetBodyState extends State<_WorkoutCompleteSheetBody> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF34C759).withValues(
-                    alpha: c.isDark ? 0.22 : 0.14,
-                  ),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  CupertinoIcons.checkmark_seal_fill,
-                  color: Color(0xFF34C759),
-                  size: 32,
+              child: SizedBox(
+                width: 140,
+                height: 82,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Positioned.fill(
+                      child: TempoSubtleHalftoneOverlay(
+                        cellSize: 8.0,
+                        dotRadius: 1.0,
+                        opacity: 0.95,
+                      ),
+                    ),
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF34C759).withValues(
+                          alpha: c.isDark ? 0.22 : 0.14,
+                        ),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        CupertinoIcons.checkmark_seal_fill,
+                        color: Color(0xFF34C759),
+                        size: 32,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
             Text(
               'Workout Complete',
               textAlign: TextAlign.center,
@@ -135,62 +156,63 @@ class _WorkoutCompleteSheetBodyState extends State<_WorkoutCompleteSheetBody> {
             ),
             const SizedBox(height: 18),
 
-            // Recessed Metrics Trio
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-              decoration: BoxDecoration(
-                color: c.searchBg,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _CompleteMetric(
-                      value: widget.formattedDuration,
-                      label: 'Active Time',
-                    ),
-                  ),
-                  Container(width: 1, height: 32, color: c.divider),
-                  Expanded(
-                    child: _CompleteMetric(
-                      value:
-                          '${widget.completedExercises}/${widget.totalExercises}',
-                      label: 'Exercises',
-                    ),
-                  ),
-                  Container(width: 1, height: 32, color: c.divider),
-                  Expanded(
-                    child: _CompleteMetric(
-                      value: '${widget.caloriesBurned} kcal',
-                      label: 'Burn',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.setsLoggedCount > 0) ...[
-              const SizedBox(height: 10),
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.accent.withValues(alpha: c.isDark ? 0.18 : 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    widget.setsLoggedCount == 1
-                        ? '1 exercise set log saved'
-                        : '${widget.setsLoggedCount} exercise set logs saved',
-                    style: TextStyle(
-                      color: c.accent,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+            // Hairline-Divided Metrics Trio (zero nested boxes)
+            TempoHairlineStatGrid(
+              cells: [
+                TempoStatCell(
+                  value: widget.formattedDuration,
+                  label: 'Active Time',
                 ),
+                TempoStatCell(
+                  value: '${widget.completedExercises}/${widget.totalExercises}',
+                  label: 'Exercises',
+                ),
+                TempoStatCell(
+                  value: '${widget.caloriesBurned}',
+                  unit: 'kcal',
+                  label: 'Burn',
+                ),
+              ],
+            ),
+            if (widget.setsLoggedCount > 0 || widget.prCount > 0) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (widget.prCount > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.accent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        widget.prCount == 1
+                            ? '1 New Personal Record'
+                            : '${widget.prCount} New Personal Records',
+                        style: const TextStyle(
+                          color: Color(0xFFFFFFFF),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (widget.setsLoggedCount > 0)
+                    TempoInvertedPill(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      label: widget.setsLoggedCount == 1
+                          ? '1 exercise set log saved'
+                          : '${widget.setsLoggedCount} exercise set logs saved',
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: 22),
@@ -249,47 +271,6 @@ class _WorkoutCompleteSheetBodyState extends State<_WorkoutCompleteSheetBody> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _CompleteMetric extends StatelessWidget {
-  final String value;
-  final String label;
-
-  const _CompleteMetric({
-    required this.value,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            value,
-            style: TextStyle(
-              color: c.textPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          style: TextStyle(
-            color: c.textTertiary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
     );
   }
 }

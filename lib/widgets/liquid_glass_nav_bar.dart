@@ -15,16 +15,19 @@ import 'bitchord_glass_lens.dart';
 import 'bitchord_pill_motion.dart';
 import 'liquid_glass_surface.dart';
 import 'tempo_jigg_icon.dart';
+import 'tempo_morph_route.dart';
 
 class LiquidGlassNavItem {
   final String label;
   final IconData icon;
   final IconData activeIcon;
+  final String? jiggIconName;
 
   const LiquidGlassNavItem({
     required this.label,
     required this.icon,
     required this.activeIcon,
+    this.jiggIconName,
   });
 }
 
@@ -47,9 +50,10 @@ class LiquidGlassNavBar extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
   final VoidCallback? onProfileDoubleTap;
+  final VoidCallback? onAskTempoTap;
+  final GlobalKey? askTempoButtonKey;
   final String? profileName;
   final String? profileAvatarPath;
-  final bool minimized;
   final List<LiquidGlassNavItem> items;
 
   const LiquidGlassNavBar({
@@ -57,24 +61,33 @@ class LiquidGlassNavBar extends StatefulWidget {
     required this.currentIndex,
     required this.onTap,
     this.onProfileDoubleTap,
+    this.onAskTempoTap,
+    this.askTempoButtonKey,
     this.profileName,
     this.profileAvatarPath,
-    this.minimized = false,
     this.items = const [
       LiquidGlassNavItem(
         label: 'Summary',
         icon: CupertinoIcons.heart,
         activeIcon: CupertinoIcons.heart_fill,
+        jiggIconName: 'heart',
       ),
       LiquidGlassNavItem(
         label: 'Workout',
         icon: CupertinoIcons.bolt_circle,
         activeIcon: CupertinoIcons.bolt_circle_fill,
+        jiggIconName: 'dumbbell',
+      ),
+      LiquidGlassNavItem(
+        label: 'Nutrition',
+        icon: Icons.eco_outlined,
+        activeIcon: Icons.eco_rounded,
       ),
       LiquidGlassNavItem(
         label: 'Progress',
         icon: CupertinoIcons.chart_bar_square,
         activeIcon: CupertinoIcons.chart_bar_square_fill,
+        jiggIconName: 'trophy',
       ),
       LiquidGlassNavItem(
         label: 'Profile',
@@ -99,12 +112,8 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
   late final AnimationController _iconBounceController;
   int _bouncingTabIndex = -1;
 
-  /// Per-tab Jiggicon spring controllers (Summary: heart, Workout: dumbbell, Progress: trophy)
-  late final List<JiggIconController> _jiggControllers;
-
-  /// Smooth scroll-driven liquid collapse (0.0 = expanded with labels, 1.0 = compact icons-only pill)
-  late final AnimationController _minimizeController;
-  late final Animation<double> _minimizeAnimation;
+  /// Per-tab Jiggicon spring controllers
+  late List<JiggIconController> _jiggControllers;
 
   Timer? _jiggPlayTimer;
   Timer? _holdLiftTimer;
@@ -142,18 +151,6 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
       (_) => JiggIconController(),
     );
 
-    _minimizeController = AnimationController(
-      vsync: this,
-      value: widget.minimized ? 1.0 : 0.0,
-      duration: speed.scale(const Duration(milliseconds: 300)),
-      reverseDuration: speed.scale(const Duration(milliseconds: 320)),
-    );
-    _minimizeAnimation = CurvedAnimation(
-      parent: _minimizeController,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeOutCubic,
-    );
-
     speed.notifier.addListener(_syncSpeedDurations);
     TempoAppearanceService.instance.notifier.addListener(_syncAppearance);
   }
@@ -169,10 +166,6 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
     final speed = TempoAnimationSpeedService.instance;
     _iconBounceController.duration =
         speed.scale(const Duration(milliseconds: 420));
-    _minimizeController.duration =
-        speed.scale(const Duration(milliseconds: 300));
-    _minimizeController.reverseDuration =
-        speed.scale(const Duration(milliseconds: 320));
   }
 
   @override
@@ -197,6 +190,15 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
   @override
   void didUpdateWidget(covariant LiquidGlassNavBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.items.length != widget.items.length) {
+      for (final ctrl in _jiggControllers) {
+        ctrl.dispose();
+      }
+      _jiggControllers = List<JiggIconController>.generate(
+        widget.items.length,
+        (_) => JiggIconController(),
+      );
+    }
     if (oldWidget.currentIndex != widget.currentIndex && !_isScrubbing) {
       _lastHapticIndex = widget.currentIndex;
       if (!_isHovering) {
@@ -207,15 +209,6 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
         _triggerIconBounce(widget.currentIndex, delayed: true);
       }
       _lastTriggeredTab = null;
-    }
-    if (oldWidget.minimized != widget.minimized) {
-      if (_motion.reduceMotion) {
-        _minimizeController.value = widget.minimized ? 1.0 : 0.0;
-      } else if (widget.minimized) {
-        _minimizeController.forward();
-      } else {
-        _minimizeController.reverse();
-      }
     }
   }
 
@@ -232,7 +225,6 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
     for (final ctrl in _jiggControllers) {
       ctrl.dispose();
     }
-    _minimizeController.dispose();
     super.dispose();
   }
 
@@ -439,218 +431,219 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
         _motion.reduceMotion = appearance.reduceAnimation ||
             MediaQuery.disableAnimationsOf(context);
 
-        return AnimatedBuilder(
-          animation: _minimizeAnimation,
-          builder: (context, _) {
-            final m = _minimizeAnimation.value.clamp(0.0, 1.0);
-            final hPad = ui.lerpDouble(18.0, 48.0, m)!;
-            final maxBarWidth = ui.lerpDouble(460.0, 272.0, m)!;
-            final capsuleHeight = ui.lerpDouble(64.0, 52.0, m)!;
-            final capsuleRadius = capsuleHeight * 0.5;
-            final growHeight = ui.lerpDouble(
-              BitChordPillMotion.pillGrowHeightDp,
-              BitChordPillMotion.pillGrowHeightMinimizedDp,
-              m,
-            )!;
-            // Extra vertical allowance around the capsule so the lifted lens can
-            // stand boldly past the top and bottom edges of the dock (+9 dp).
-            final capsuleInsetV = ui.lerpDouble(10.0, 8.0, m)!;
-            final dockBoxHeight = capsuleHeight + capsuleInsetV * 2.0;
-            final labelReveal = (1.0 - m * 1.45).clamp(0.0, 1.0);
-            final labelHeightFactor = (1.0 - m).clamp(0.0, 1.0);
+        final hasAskTempo = widget.onAskTempoTap != null;
+        final hPad = hasAskTempo ? 14.0 : 18.0;
+        final maxDockWidth = hasAskTempo ? 428.0 : 368.0;
+        const capsuleHeight = 58.0;
+        const capsuleRadius = capsuleHeight * 0.5;
+        const coachGap = 10.0;
+        const growHeight = BitChordPillMotion.pillGrowHeightDp;
+        // Extra vertical allowance around the capsule so the lifted lens can
+        // stand boldly past the top and bottom edges of the dock (+9 dp).
+        const capsuleInsetV = 9.0;
+        const dockBoxHeight = capsuleHeight + capsuleInsetV * 2.0;
 
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                hPad,
-                0,
-                hPad,
-                bottomPadding > 0 ? bottomPadding : 12,
-              ),
-              child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxBarWidth),
-                  child: SizedBox(
-                    height: dockBoxHeight,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final totalWidth = constraints.maxWidth;
-                        _currentTotalWidth = totalWidth;
-                        final tabWidth = totalWidth / widget.items.length;
-                        _motion.stepDp = tabWidth;
+        final pillDock = SizedBox(
+          height: dockBoxHeight,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final totalWidth = constraints.maxWidth;
+              _currentTotalWidth = totalWidth;
+              final tabWidth = totalWidth / widget.items.length;
+              _motion.stepDp = tabWidth;
 
-                        const restInset = 4.0;
-                        final restSize = Size(
-                          (tabWidth - restInset * 2.0).clamp(44.0, 140.0),
-                          (capsuleHeight - restInset * 2.0).clamp(38.0, 58.0),
-                        );
-                        final liftedH = capsuleHeight + growHeight;
-                        final liftedW = (liftedH * restSize.width / restSize.height)
-                            .clamp(restSize.width + 10.0, tabWidth * 1.24);
-                        final liftedSize = Size(liftedW, liftedH);
+              const restInset = 4.0;
+              final restSize = Size(
+                (tabWidth - restInset * 2.0).clamp(34.0, 140.0),
+                (capsuleHeight - restInset * 2.0).clamp(36.0, 52.0),
+              );
+              const liftedH = capsuleHeight + growHeight;
+              final minLiftedW = restSize.width + 6.0;
+              final maxLiftedW = math.max(minLiftedW, tabWidth * 1.24);
+              final liftedW = (liftedH * restSize.width / restSize.height)
+                  .clamp(minLiftedW, maxLiftedW);
+              final liftedSize = Size(liftedW, liftedH);
 
-                        final showLiftedGlass =
-                            appearance.useLiquidGlass && !appearance.reduceAnimation;
+              final showLiftedGlass =
+                  appearance.useLiquidGlass && !appearance.reduceAnimation;
 
-                        return MouseRegion(
-                          onEnter: (e) => _handleHoverEnter(e, totalWidth),
-                          onHover: (e) => _handleHoverMove(e, totalWidth),
-                          onExit: _handleHoverExit,
-                          child: Listener(
-                            behavior: HitTestBehavior.opaque,
-                            onPointerDown: (e) =>
-                                _handlePointerDown(e, totalWidth),
-                            onPointerMove: (e) =>
-                                _handlePointerMove(e, totalWidth),
-                            onPointerUp: (e) =>
-                                _handlePointerUp(e, totalWidth),
-                            onPointerCancel: _handlePointerCancel,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              alignment: Alignment.center,
-                              children: [
-                                // LAYER 1 (STATIC): BitChord Liquid Glass Outer Capsule
-                                Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  top: capsuleInsetV,
-                                  bottom: capsuleInsetV,
-                                  child: RepaintBoundary(
-                                    child: _OpticalLiquidGlassDock(
-                                      radius: capsuleRadius,
-                                      isDark: isDark,
-                                      dpr: dpr,
-                                      program: _program,
-                                      appearance: appearance,
-                                      cardColor: c.card,
-                                      borderColor: c.cardBorder,
-                                    ),
-                                  ),
-                                ),
+              return MouseRegion(
+                onEnter: (e) => _handleHoverEnter(e, totalWidth),
+                onHover: (e) => _handleHoverMove(e, totalWidth),
+                onExit: _handleHoverExit,
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (e) => _handlePointerDown(e, totalWidth),
+                  onPointerMove: (e) => _handlePointerMove(e, totalWidth),
+                  onPointerUp: (e) => _handlePointerUp(e, totalWidth),
+                  onPointerCancel: _handlePointerCancel,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      // LAYER 1 (STATIC): BitChord Liquid Glass Outer Capsule
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: capsuleInsetV,
+                        bottom: capsuleInsetV,
+                        child: RepaintBoundary(
+                          child: _OpticalLiquidGlassDock(
+                            radius: capsuleRadius,
+                            isDark: isDark,
+                            dpr: dpr,
+                            program: _program,
+                            appearance: appearance,
+                            cardColor: c.card,
+                            borderColor: c.cardBorder,
+                          ),
+                        ),
+                      ),
 
-                                // LAYER 2A (PAINT-ONLY): Resting Flat Selection Pill
-                                // Repaints directly from `_motion` with 0 widget rebuilds!
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: CustomPaint(
-                                      painter: _FlatSelectionPillPainter(
-                                        motion: _motion,
-                                        tabWidth: tabWidth,
-                                        itemCount: widget.items.length,
-                                        dockBoxHeight: dockBoxHeight,
-                                        restSize: restSize,
-                                        liftedSize: liftedSize,
-                                        isDark: isDark,
-                                        clearWhileLifted:
-                                            appearance.useGlassRefraction &&
-                                                showLiftedGlass,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-
-                                // LAYER 2B (ISOLATED): Tab Icons & Collapsing Labels
-                                // Only updates when the highlighted integer tab changes!
-                                Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  top: capsuleInsetV,
-                                  bottom: capsuleInsetV,
-                                  child: RepaintBoundary(
-                                    child: ValueListenableBuilder<int>(
-                                      valueListenable: _activeVisualIndex,
-                                      builder: (context, activeIdx, _) {
-                                        return AnimatedBuilder(
-                                          animation: _iconBounceController,
-                                          builder: (context, _) {
-                                            return Row(
-                                              children: List.generate(
-                                                widget.items.length,
-                                                (i) => _buildTabCell(
-                                                  index: i,
-                                                  isActive: i == activeIdx,
-                                                  c: c,
-                                                  isDark: isDark,
-                                                  labelHeightFactor:
-                                                      labelHeightFactor,
-                                                  labelReveal: labelReveal,
-                                                ),
-                                              ),
-                                            );
-                                          },
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-
-                                // LAYER 3 (TOP, ZERO-ALLOCATION POOLED GPU LENS):
-                                // BitChord 7-band chromatic dispersion crystal droplet!
-                                // Listens directly to `_motion` in RenderObject -> 0 rebuilds!
-                                if (showLiftedGlass)
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: BitChordGlassLensBox(
-                                        program: _program,
-                                        repaint: _motion,
-                                        isDark: isDark,
-                                        dpr: dpr,
-                                        useRefractionShader:
-                                            appearance.useGlassRefraction,
-                                        frameBuilder: (_) {
-                                          if (_motion.isFlat ||
-                                              tabWidth <= 0) {
-                                            return BitChordLensFrame.inactive;
-                                          }
-                                          final liveSize = _motion.liveSize(
-                                            restSize,
-                                            liftedSize,
-                                          );
-                                          final cx =
-                                              (_motion.position + 0.5) *
-                                                  tabWidth;
-                                          final cy = dockBoxHeight * 0.5;
-                                          final localRect = Rect.fromCenter(
-                                            center: Offset(cx, cy),
-                                            width: liveSize.width,
-                                            height: liveSize.height,
-                                          );
-                                          final presence =
-                                              _motion.glassPresence;
-                                          final material = _motion.material;
-                                          final rimAlpha =
-                                              (material * _motion.rimFactor)
-                                                  .clamp(0.0, 1.0);
-                                          return BitChordLensFrame(
-                                            active: true,
-                                            rect: localRect,
-                                            borderRadius:
-                                                liveSize.height * 0.5,
-                                            refractionHeightDp:
-                                                12.0 * presence,
-                                            refractionAmountDp:
-                                                14.0 * material,
-                                            depthEffect: 0.45,
-                                            aberration: 1.0,
-                                            rimAlpha: rimAlpha,
-                                            shadowAlpha: rimAlpha,
-                                            material: material,
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                      // LAYER 2A (PAINT-ONLY): Resting Flat Selection Pill
+                      // Repaints directly from `_motion` with 0 widget rebuilds!
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: _FlatSelectionPillPainter(
+                              motion: _motion,
+                              tabWidth: tabWidth,
+                              itemCount: widget.items.length,
+                              dockBoxHeight: dockBoxHeight,
+                              restSize: restSize,
+                              liftedSize: liftedSize,
+                              isDark: isDark,
+                              clearWhileLifted:
+                                  appearance.useGlassRefraction &&
+                                      showLiftedGlass,
                             ),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+
+                      // LAYER 2B (ISOLATED): Icons-Only Tab Cells
+                      // Only updates when the highlighted integer tab changes!
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: capsuleInsetV,
+                        bottom: capsuleInsetV,
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: _activeVisualIndex,
+                            builder: (context, activeIdx, _) {
+                              return AnimatedBuilder(
+                                animation: _iconBounceController,
+                                builder: (context, _) {
+                                  return Row(
+                                    children: List.generate(
+                                      widget.items.length,
+                                      (i) => _buildTabCell(
+                                        index: i,
+                                        isActive: i == activeIdx,
+                                        c: c,
+                                        isDark: isDark,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+
+                      // LAYER 3 (TOP, ZERO-ALLOCATION POOLED GPU LENS):
+                      // BitChord 7-band chromatic dispersion crystal droplet!
+                      // Listens directly to `_motion` in RenderObject -> 0 rebuilds!
+                      if (showLiftedGlass)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: BitChordGlassLensBox(
+                              program: _program,
+                              repaint: _motion,
+                              isDark: isDark,
+                              dpr: dpr,
+                              useRefractionShader:
+                                  appearance.useGlassRefraction,
+                              frameBuilder: (_) {
+                                if (_motion.isFlat || tabWidth <= 0) {
+                                  return BitChordLensFrame.inactive;
+                                }
+                                final liveSize = _motion.liveSize(
+                                  restSize,
+                                  liftedSize,
+                                );
+                                final cx = (_motion.position + 0.5) * tabWidth;
+                                final cy = dockBoxHeight * 0.5;
+                                final localRect = Rect.fromCenter(
+                                  center: Offset(cx, cy),
+                                  width: liveSize.width,
+                                  height: liveSize.height,
+                                );
+                                final presence = _motion.glassPresence;
+                                final material = _motion.material;
+                                final rimAlpha =
+                                    (material * _motion.rimFactor)
+                                        .clamp(0.0, 1.0);
+                                return BitChordLensFrame(
+                                  active: true,
+                                  rect: localRect,
+                                  borderRadius: liveSize.height * 0.5,
+                                  refractionHeightDp: 12.0 * presence,
+                                  refractionAmountDp: 14.0 * material,
+                                  depthEffect: 0.45,
+                                  aberration: 1.0,
+                                  rimAlpha: rimAlpha,
+                                  shadowAlpha: rimAlpha,
+                                  material: material,
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+              );
+            },
+          ),
+        );
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            hPad,
+            0,
+            hPad,
+            bottomPadding > 0 ? bottomPadding : 12,
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxDockWidth),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: pillDock),
+                  if (hasAskTempo) ...[
+                    const SizedBox(width: coachGap),
+                    _AskTempoGlassCircleButton(
+                      diameter: capsuleHeight,
+                      buttonKey: widget.askTempoButtonKey,
+                      isDark: isDark,
+                      dpr: dpr,
+                      program: _program,
+                      appearance: appearance,
+                      accentColor: c.accent,
+                      cardColor: c.card,
+                      borderColor: c.cardBorder,
+                      onTap: widget.onAskTempoTap!,
+                    ),
+                  ],
+                ],
               ),
-            );
-          },
+            ),
+          ),
         );
       },
     );
@@ -661,8 +654,6 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
     required bool isActive,
     required AppColors c,
     required bool isDark,
-    required double labelHeightFactor,
-    required double labelReveal,
   }) {
     final item = widget.items[index];
     final activeTint = isActive ? c.accent : c.navInactive;
@@ -670,7 +661,7 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
     final hasProfileAvatar =
         isProfileTab && (widget.profileName?.trim().isNotEmpty ?? false);
 
-    final isJiggTab = index >= 0 && index <= 2;
+    final isJiggTab = item.jiggIconName != null && !hasProfileAvatar;
     final animVal =
         (_bouncingTabIndex == index && _iconBounceController.isAnimating)
             ? _iconBounceController.value
@@ -681,58 +672,38 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
         : 1.0;
 
     return Expanded(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Transform.scale(
-            scale: bounceScale,
-            child: hasProfileAvatar
-                ? LocalProfileAvatar(
-                    name: widget.profileName!,
-                    avatarPath: widget.profileAvatarPath ?? '',
-                    size: 25,
-                    showBorder: true,
-                    borderWidth: 1.8,
-                    borderColor: isActive
-                        ? c.accent
-                        : (isDark
-                            ? Colors.white.withValues(alpha: 0.35)
-                            : Colors.white),
-                    showShadow: false,
-                  )
-                : _buildNavIcon(
-                    index: index,
-                    item: item,
-                    isActive: isActive,
-                    color: activeTint,
-                  ),
-          ),
-          if (labelHeightFactor > 0.02)
-            ClipRect(
-              child: Align(
-                alignment: Alignment.topCenter,
-                heightFactor: labelHeightFactor,
-                child: Opacity(
-                  opacity: labelReveal,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 3),
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight:
-                            isActive ? FontWeight.w700 : FontWeight.w500,
-                        letterSpacing: -0.1,
-                        color: activeTint,
-                      ),
+      child: Semantics(
+        label: item.label,
+        button: true,
+        selected: isActive,
+        child: KeyedSubtree(
+          key: ValueKey('nav_tab_${item.label.toLowerCase()}'),
+          child: Center(
+            child: Transform.scale(
+              scale: bounceScale,
+              child: hasProfileAvatar
+                  ? LocalProfileAvatar(
+                      name: widget.profileName!,
+                      avatarPath: widget.profileAvatarPath ?? '',
+                      size: 25,
+                      showBorder: true,
+                      borderWidth: 1.8,
+                      borderColor: isActive
+                          ? c.accent
+                          : (isDark
+                              ? Colors.white.withValues(alpha: 0.35)
+                              : Colors.white),
+                      showShadow: false,
+                    )
+                  : _buildNavIcon(
+                      index: index,
+                      item: item,
+                      isActive: isActive,
+                      color: activeTint,
                     ),
-                  ),
-                ),
-              ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -743,12 +714,7 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
     required bool isActive,
     required Color color,
   }) {
-    final jiggName = switch (index) {
-      0 => 'heart',
-      1 => 'dumbbell',
-      2 => 'trophy',
-      _ => null,
-    };
+    final jiggName = item.jiggIconName;
     if (jiggName != null) {
       final ctrl =
           index < _jiggControllers.length ? _jiggControllers[index] : null;
@@ -766,6 +732,148 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
       isActive ? item.activeIcon : item.icon,
       size: 24,
       color: color,
+    );
+  }
+}
+
+/// Standalone detached circular Liquid Glass button ("Ask Tempo" coach orb)
+/// matching the exact optical glass calibration and fixed height of the
+/// adjacent floating navigation capsule.
+class _AskTempoGlassCircleButton extends StatefulWidget {
+  final double diameter;
+  final GlobalKey? buttonKey;
+  final bool isDark;
+  final double dpr;
+  final ui.FragmentProgram? program;
+  final TempoAppearanceSettings appearance;
+  final Color accentColor;
+  final Color cardColor;
+  final Color borderColor;
+  final VoidCallback onTap;
+
+  const _AskTempoGlassCircleButton({
+    required this.diameter,
+    this.buttonKey,
+    required this.isDark,
+    required this.dpr,
+    required this.program,
+    required this.appearance,
+    required this.accentColor,
+    required this.cardColor,
+    required this.borderColor,
+    required this.onTap,
+  });
+
+  @override
+  State<_AskTempoGlassCircleButton> createState() =>
+      _AskTempoGlassCircleButtonState();
+}
+
+class _AskTempoGlassCircleButtonState
+    extends State<_AskTempoGlassCircleButton> {
+  bool _pressed = false;
+
+  void _handleTap() {
+    HapticFeedback.selectionClick();
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = widget.appearance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
+    final radius = widget.diameter * 0.5;
+    final pressDur = reduced
+        ? Duration.zero
+        : TempoAnimationSpeedService.instance
+            .scale(const Duration(milliseconds: 95));
+    final releaseDur = reduced
+        ? Duration.zero
+        : TempoAnimationSpeedService.instance
+            .scale(const Duration(milliseconds: 300));
+
+    final orbContent = SizedBox(
+      width: widget.diameter,
+      height: widget.diameter,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: _OpticalLiquidGlassDock(
+                radius: radius,
+                isDark: widget.isDark,
+                dpr: widget.dpr,
+                program: widget.program,
+                appearance: widget.appearance,
+                cardColor: widget.cardColor,
+                borderColor: widget.borderColor,
+              ),
+            ),
+          ),
+          Icon(
+            CupertinoIcons.chat_bubble_text_fill,
+            size: (widget.diameter * 0.40).clamp(20.0, 24.0),
+            color: widget.accentColor,
+          ),
+        ],
+      ),
+    );
+
+    final keyedOrb = widget.buttonKey != null
+        ? RepaintBoundary(
+            key: widget.buttonKey,
+            child: orbContent,
+          )
+        : orbContent;
+
+    final interactiveButton = Semantics(
+      label: 'Ask Tempo',
+      button: true,
+      child: GestureDetector(
+        key: const ValueKey('ask_tempo_fab'),
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: _handleTap,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0.0, end: _pressed ? 1.0 : 0.0),
+          duration: _pressed ? pressDur : releaseDur,
+          curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
+          builder: (context, p, child) {
+            final sx = 1.0 + 0.055 * p;
+            final sy = 1.0 - 0.065 * p;
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.diagonal3Values(sx, sy, 1.0),
+              child: child,
+            );
+          },
+          child: keyedOrb,
+        ),
+      ),
+    );
+
+    if (widget.buttonKey == null) return interactiveButton;
+
+    // Hide the underlying circular glass orb cleanly while its morphed route
+    // is open or animating, without ever wrapping BackdropFilter in Opacity,
+    // while keeping GestureDetector mounted for 0ms rapid re-tap interruptibility.
+    return ValueListenableBuilder<Key?>(
+      valueListenable: activeTempoMorphAnchorKey,
+      builder: (context, activeMorphKey, child) {
+        if (activeMorphKey == widget.buttonKey) {
+          return GestureDetector(
+            key: const ValueKey('ask_tempo_fab'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _handleTap,
+            child: SizedBox.square(dimension: widget.diameter),
+          );
+        }
+        return child!;
+      },
+      child: interactiveButton,
     );
   }
 }

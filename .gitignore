@@ -26,8 +26,15 @@ yarn-debug.log*
 yarn-error.log*
 
 # Environment files (local configs)
+.env
 /.env.*
-=======
+
+# Android signing & local SDK config
+android/key.properties
+android/local.properties
+*.jks
+*.keystore
+
 # Miscellaneous
 *.class
 *.log

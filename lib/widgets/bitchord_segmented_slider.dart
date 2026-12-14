@@ -366,22 +366,16 @@ class _BitChordSegmentedSliderState extends State<BitChordSegmentedSlider>
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [
-                        // Layer 1: Clean rounded pill track (catches HyperOS
-                        // proximity scatter light when nearby glass buttons are pressed)
+                        // Layer 1: Clean rounded pill track
                         Positioned.fill(
-                          child: TempoTouchLightEffect(
-                            borderRadius: widget.borderRadius,
-                            intensity: 0.72,
-                            scatterGain: 0.92,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: resolvedTrackColor,
-                                borderRadius:
-                                    BorderRadius.circular(widget.borderRadius),
-                                border: widget.showTrackBorder
-                                    ? Border.all(color: c.cardBorder)
-                                    : null,
-                              ),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: resolvedTrackColor,
+                              borderRadius:
+                                  BorderRadius.circular(widget.borderRadius),
+                              border: widget.showTrackBorder
+                                  ? Border.all(color: c.cardBorder)
+                                  : null,
                             ),
                           ),
                         ),

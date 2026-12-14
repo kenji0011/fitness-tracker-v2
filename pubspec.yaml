@@ -44,7 +44,6 @@ dependencies:
   permission_handler: ^12.0.1
   video_player: ^2.10.1
   path: ^1.9.1
-  chewie: ^1.13.0
   shared_preferences: ^2.5.3
   path_provider: ^2.1.5
   provider: ^6.1.2
@@ -114,6 +113,9 @@ flutter:
     - assets/Fitness_Journey/General_Health_&_Wellness/Workout_3_Active_Recovery/
     - assets/Fitness_Journey/General_Health_&_Wellness/Workout_4_Light_Free_Weights_Introduction/
     - assets/default_picture.jpg
+    - assets/anatomy/
+    - assets/workout_guide/
+    - assets/workout_guide/frames/
     - assets/thumbnails/
     - assets/thumbnails/Journeys/
     - assets/thumbnails/Abs/

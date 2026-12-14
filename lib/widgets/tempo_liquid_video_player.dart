@@ -876,31 +876,25 @@ class _HudGlassPillState extends State<_HudGlassPill> {
 
   @override
   Widget build(BuildContext context) {
-    final pill = TempoTouchLightEffect(
-      borderRadius: 999,
-      emitLight: widget.onTap != null,
-      receiveScatter: true,
-      intensity: 0.95,
-      child: CustomPaint(
-        foregroundPainter: LiquidGlassRimPainter(
-          borderRadius: 999,
-          isDark: true,
-          intensity: _pressed ? 1.25 : 0.92,
-          strokeWidth: 1.0,
-          showTopMeniscus: false,
-          tintColor: widget.active ? widget.accentColor : null,
+    final pill = CustomPaint(
+      foregroundPainter: LiquidGlassRimPainter(
+        borderRadius: 999,
+        isDark: true,
+        intensity: _pressed ? 1.25 : 0.92,
+        strokeWidth: 1.0,
+        showTopMeniscus: false,
+        tintColor: widget.active ? widget.accentColor : null,
+      ),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: widget.padding,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: widget.active && widget.accentColor != null
+              ? widget.accentColor!.withValues(alpha: 0.24)
+              : Colors.black.withValues(alpha: _pressed ? 0.62 : 0.46),
         ),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: widget.padding,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            color: widget.active && widget.accentColor != null
-                ? widget.accentColor!.withValues(alpha: 0.24)
-                : Colors.black.withValues(alpha: _pressed ? 0.62 : 0.46),
-          ),
-          child: widget.child,
-        ),
+        child: widget.child,
       ),
     );
 
@@ -975,42 +969,35 @@ class _HudGlassCircleButtonState extends State<_HudGlassCircleButton> {
         child: SizedBox(
           width: widget.size,
           height: widget.size,
-          child: TempoTouchLightEffect(
-            borderRadius: widget.size * 0.5,
-            isAccentSurface: widget.tintColor != null,
-            emitLight: true,
-            receiveScatter: true,
-            intensity: 1.0,
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: (widget.tintColor ?? Colors.black).withValues(
-                      alpha: widget.tintColor != null ? 0.34 : 0.28,
-                    ),
-                    blurRadius: 14,
-                    offset: const Offset(0, 4),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: (widget.tintColor ?? Colors.black).withValues(
+                    alpha: widget.tintColor != null ? 0.34 : 0.28,
                   ),
-                ],
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: CustomPaint(
+              foregroundPainter: LiquidGlassRimPainter(
+                borderRadius: widget.size * 0.5,
+                isDark: true,
+                intensity: _pressed ? 1.28 : 1.02,
+                strokeWidth: 1.15,
+                showTopMeniscus: false,
+                tintColor: widget.tintColor,
               ),
-              child: CustomPaint(
-                foregroundPainter: LiquidGlassRimPainter(
-                  borderRadius: widget.size * 0.5,
-                  isDark: true,
-                  intensity: _pressed ? 1.28 : 1.02,
-                  strokeWidth: 1.15,
-                  showTopMeniscus: false,
-                  tintColor: widget.tintColor,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: fillColor,
                 ),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: fillColor,
-                  ),
-                  child: Center(child: widget.icon),
-                ),
+                child: Center(child: widget.icon),
               ),
             ),
           ),

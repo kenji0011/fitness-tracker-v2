@@ -72,6 +72,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
   int _activeTab = 0; // 0 = Workouts, 1 = Journeys, 2 = Custom
   String _selectedCategory = 'All';
+  String _selectedFolder = 'All';
   String _searchQuery = '';
   bool _showSearch = false;
 
@@ -279,18 +280,26 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       _completedWorkouts = completed;
       _completedWorkoutIds = completed.map((c) => c.workoutId).toSet();
       _customWorkouts = custom;
+      final available = CustomWorkoutsStore.collectFolders(custom);
+      if (_selectedFolder != 'All' &&
+          _selectedFolder != 'Uncategorized' &&
+          !available.contains(_selectedFolder)) {
+        _selectedFolder = 'All';
+      }
     });
   }
 
   Future<void> _openCustomBuilder({
     Workout? existing,
     BuildContext? sourceContext,
+    GlobalKey? sourceKey,
     double sourceBorderRadius = 24,
   }) async {
     HapticFeedback.selectionClick();
     final saved = await pushTempoMorphRoute<bool>(
       context: context,
       sourceContext: sourceContext,
+      sourceKey: sourceKey,
       sourceBorderRadius: sourceBorderRadius,
       builder: (_) => CustomWorkoutBuilderScreen(existing: existing),
     );
@@ -390,6 +399,24 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 borderRadius: 999,
                 onPressed: () {
                   HapticFeedback.selectionClick();
+                  Navigator.of(ctx).pop('folder');
+                },
+                child: Text(
+                  'Move to folder',
+                  style: TextStyle(
+                    color: mc.textPrimary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TempoLiquidButton(
+                primary: false,
+                height: 50,
+                borderRadius: 999,
+                onPressed: () {
+                  HapticFeedback.selectionClick();
                   Navigator.of(ctx).pop('delete');
                 },
                 child: Text(
@@ -410,6 +437,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     if (!mounted || action == null) return;
     if (action == 'edit') {
       await _openCustomBuilder(existing: workout);
+    } else if (action == 'folder') {
+      await _showMoveToFolderSheet(workout);
     } else if (action == 'delete') {
       final pid = context.read<ActiveProfileProvider>().activeProfileId;
       if (pid == null) return;
@@ -421,6 +450,104 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         setState(() => _customWorkouts = remaining);
         showTempoToast(context, 'Deleted "${workout.title}"');
       }
+    }
+  }
+
+  Future<void> _showMoveToFolderSheet(Workout workout) async {
+    final c = AppColors.of(context, listen: false);
+    final existingFolders = CustomWorkoutsStore.collectFolders(_customWorkouts);
+    final allFolders = <String>[
+      ...CustomWorkoutsStore.presetFolders,
+      ...existingFolders
+          .where((f) => !CustomWorkoutsStore.presetFolders.contains(f)),
+    ];
+
+    final chosen = await showTempoSheet<String>(
+      context: context,
+      backgroundColor: c.card,
+      borderRadius: 28,
+      showDragHandle: true,
+      builder: (ctx) {
+        final mc = AppColors.of(ctx);
+        final bottomPad = MediaQuery.paddingOf(ctx).bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad + 22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Move "${workout.title}"',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: mc.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _FolderPillOption(
+                    label: 'No Folder',
+                    selected:
+                        CustomWorkoutsStore.normalizeFolder(workout.folder) ==
+                            null,
+                    onTap: () => Navigator.of(ctx).pop(''),
+                  ),
+                  ...allFolders.map(
+                    (f) => _FolderPillOption(
+                      label: f,
+                      selected: workout.folder == f,
+                      onTap: () => Navigator.of(ctx).pop(f),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (!mounted || chosen == null) return;
+    final pid = context.read<ActiveProfileProvider>().activeProfileId;
+    if (pid == null) return;
+    final normalized = CustomWorkoutsStore.normalizeFolder(chosen);
+    final updated = _customWorkouts.map((w) {
+      if (w.id != workout.id) return w;
+      return Workout(
+        id: w.id,
+        title: w.title,
+        duration: w.duration,
+        exercises: w.exercises,
+        level: w.level,
+        bodyFocus: w.bodyFocus,
+        videoAsset: w.videoAsset,
+        thumbnailAsset: w.thumbnailAsset,
+        description: w.description,
+        journeyId: w.journeyId,
+        journeyName: w.journeyName,
+        journeyOrder: w.journeyOrder,
+        primaryGoal: w.primaryGoal,
+        goalTags: w.goalTags,
+        folder: normalized,
+        exerciseList: w.exerciseList,
+      );
+    }).toList();
+    await CustomWorkoutsStore.save(pid, updated);
+    if (mounted) {
+      setState(() => _customWorkouts = updated);
+      showTempoToast(
+        context,
+        normalized == null
+            ? 'Removed from folder'
+            : 'Moved to "$normalized"',
+      );
     }
   }
 
@@ -682,6 +809,20 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     ),
                     onPressed: _toggleSearch,
                   ),
+                if (_activeTab == 2)
+                  TempoHeaderAction(
+                    buttonKey: _customWorkoutHintKey,
+                    tooltip: 'New custom workout',
+                    icon: Icon(
+                      CupertinoIcons.add,
+                      size: 21,
+                      color: c.textPrimary,
+                    ),
+                    onPressed: () => _openCustomBuilder(
+                      sourceKey: _customWorkoutHintKey,
+                      sourceBorderRadius: 999,
+                    ),
+                  ),
                 TempoHeaderAction(
                   tooltip: 'Workout history',
                   icon: Icon(
@@ -855,7 +996,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                       isDense: true,
                                       filled: false,
                                       border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
                                       focusedBorder: InputBorder.none,
+                                      disabledBorder: InputBorder.none,
                                       prefixIcon: Icon(
                                         CupertinoIcons.search,
                                         color: c.textTertiary,
@@ -1162,53 +1305,20 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
               ),
             ] else ...[
-              // Tab 2: Custom Routines
+              // Tab 2: Minimal Custom Routines + Folder Filter
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
                 sliver: SliverList.list(
                   children: [
-                    Builder(
-                      builder: (btnCtx) => TempoBouncyButton(
-                        key: _customWorkoutHintKey,
-                        height: 52,
-                        onPressed: () => _openCustomBuilder(
-                          sourceContext: btnCtx,
-                          sourceBorderRadius: 999,
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              CupertinoIcons.add,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                            SizedBox(width: 8),
-                            Text(
-                              'Create Custom Workout',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
                     if (customGroups.isEmpty)
                       AppleCard(
                         borderRadius: 22,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 28,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
                         child: Column(
                           children: [
                             Icon(
                               CupertinoIcons.slider_horizontal_3,
-                              size: 32,
+                              size: 28,
                               color: c.textTertiary,
                             ),
                             const SizedBox(height: 10),
@@ -1218,50 +1328,46 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                 color: c.textPrimary,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Combine your favorite exercises from Tempo’s offline library into your own routine.',
+                              'Build a routine from your favorite exercises.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: c.textSecondary,
                                 fontSize: 13.5,
                               ),
                             ),
+                            const SizedBox(height: 16),
+                            Builder(
+                              builder: (btnCtx) => TempoLiquidButton(
+                                primary: true,
+                                height: 46,
+                                borderRadius: 999,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                ),
+                                onPressed: () => _openCustomBuilder(
+                                  sourceContext: btnCtx,
+                                  sourceBorderRadius: 999,
+                                ),
+                                child: const Text(
+                                  'Create Routine',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       )
                     else
-                      ...customGroups.map((group) {
-                        final activeWorkout = group.variants.first;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Builder(
-                            builder: (cardCtx) => WorkoutProgramCard(
-                              key: ValueKey<String>(group.groupId),
-                              group: group,
-                              activeWorkout: activeWorkout,
-                              completedWorkoutIds: _completedWorkoutIds,
-                              onSelectLevel: (_) {},
-                              onManageCustom: () =>
-                                  _showCustomWorkoutActions(activeWorkout),
-                              onTap: () async {
-                                HapticFeedback.selectionClick();
-                                await pushTempoMorphRoute<void>(
-                                  context: context,
-                                  sourceContext: cardCtx,
-                                  sourceBorderRadius: 20,
-                                  builder: (_) => WorkoutDetailScreen(
-                                    workout: activeWorkout,
-                                  ),
-                                );
-                                if (mounted) _loadProgress();
-                              },
-                            ),
-                          ),
-                        );
-                      }),
+                      ..._buildCustomRoutineSections(c, customGroups),
                   ],
                 ),
               ),
@@ -1285,9 +1391,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final total = workouts.length;
 
     return Builder(
-      builder: (cardCtx) => LiquidGlassSurface(
+      builder: (cardCtx) => AppleCard(
         borderRadius: 24,
-        blurEnabled: false,
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1370,6 +1475,262 @@ class _WorkoutScreenState extends State<WorkoutScreen>
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildCustomRoutineSections(
+    AppColors c,
+    List<WorkoutProgramGroup> customGroups,
+  ) {
+    final folders = CustomWorkoutsStore.collectFolders(_customWorkouts);
+    final hasFolders = folders.isNotEmpty;
+    final hasUncategorized = customGroups.any(
+      (g) => CustomWorkoutsStore.normalizeFolder(g.variants.first.folder) == null,
+    );
+
+    final widgets = <Widget>[];
+    if (hasFolders) {
+      final filterChips = <String>[
+        'All',
+        ...folders,
+        if (hasUncategorized) 'Uncategorized',
+      ];
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SizedBox(
+            height: 36,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: filterChips.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (_, idx) {
+                final label = filterChips[idx];
+                final selected = _selectedFolder == label;
+                return GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _selectedFolder = label);
+                  },
+                  child: AnimatedContainer(
+                    duration: TempoAnimationSpeedService.instance
+                        .scale(const Duration(milliseconds: 190)),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected ? c.accent : c.card,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: selected ? c.accent : c.cardBorder,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (label != 'All' && label != 'Uncategorized') ...[
+                          Icon(
+                            CupertinoIcons.folder_fill,
+                            size: 12.5,
+                            color: selected ? Colors.white : c.accent,
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Text(
+                          label,
+                          style: TextStyle(
+                            color: selected ? Colors.white : c.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (!hasFolders ||
+        _selectedFolder != 'All' ||
+        (folders.length == 1 && !hasUncategorized)) {
+      final filtered = customGroups.where((g) {
+        if (!hasFolders || _selectedFolder == 'All') return true;
+        final f = CustomWorkoutsStore.normalizeFolder(g.variants.first.folder);
+        if (_selectedFolder == 'Uncategorized') return f == null;
+        return f == _selectedFolder;
+      }).toList();
+
+      for (final group in filtered) {
+        widgets.add(_buildCustomRoutineCard(group));
+      }
+      return widgets;
+    }
+
+    // Grouped view by folder when 'All' is selected and folders exist.
+    final grouped = <String, List<WorkoutProgramGroup>>{};
+    for (final f in folders) {
+      grouped[f] = <WorkoutProgramGroup>[];
+    }
+    final uncategorized = <WorkoutProgramGroup>[];
+    for (final g in customGroups) {
+      final f = CustomWorkoutsStore.normalizeFolder(g.variants.first.folder);
+      if (f != null && grouped.containsKey(f)) {
+        grouped[f]!.add(g);
+      } else {
+        uncategorized.add(g);
+      }
+    }
+
+    for (final entry in grouped.entries) {
+      if (entry.value.isEmpty) continue;
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+          child: Row(
+            children: [
+              Icon(
+                CupertinoIcons.folder_fill,
+                size: 14,
+                color: c.accent,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  entry.key,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.15,
+                  ),
+                ),
+              ),
+              Text(
+                '${entry.value.length}',
+                style: TextStyle(
+                  color: c.textTertiary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      for (final group in entry.value) {
+        widgets.add(_buildCustomRoutineCard(group));
+      }
+    }
+
+    if (uncategorized.isNotEmpty) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+          child: Row(
+            children: [
+              Text(
+                'Other Routines',
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${uncategorized.length}',
+                style: TextStyle(
+                  color: c.textTertiary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      for (final group in uncategorized) {
+        widgets.add(_buildCustomRoutineCard(group));
+      }
+    }
+
+    return widgets;
+  }
+
+  Widget _buildCustomRoutineCard(WorkoutProgramGroup group) {
+    final activeWorkout = group.variants.first;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Builder(
+        builder: (cardCtx) => WorkoutProgramCard(
+          key: ValueKey<String>(group.groupId),
+          group: group,
+          activeWorkout: activeWorkout,
+          completedWorkoutIds: _completedWorkoutIds,
+          onSelectLevel: (_) {},
+          onManageCustom: () => _showCustomWorkoutActions(activeWorkout),
+          onTap: () async {
+            HapticFeedback.selectionClick();
+            await pushTempoMorphRoute<void>(
+              context: context,
+              sourceContext: cardCtx,
+              sourceBorderRadius: 20,
+              builder: (_) => WorkoutDetailScreen(
+                workout: activeWorkout,
+              ),
+            );
+            if (mounted) _loadProgress();
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _FolderPillOption extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _FolderPillOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected ? c.accent : c.searchBg,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? Colors.white : c.textPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

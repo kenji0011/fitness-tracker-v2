@@ -290,18 +290,21 @@ class _AppleCardState extends State<AppleCard> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final box = Container(
       decoration: BoxDecoration(
         color: widget.color ?? c.card,
         borderRadius: BorderRadius.circular(widget.borderRadius),
         border: Border.all(color: c.cardBorder, width: 1),
+        // Soft ground-contact shadow in Light Mode; border-first elevation in Dark Mode
         boxShadow: c.isDark
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.045),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+                  color: Colors.black.withValues(alpha: 0.08),
+                  blurRadius: 22,
+                  spreadRadius: -10,
+                  offset: const Offset(0, 8),
                 ),
               ],
       ),
@@ -318,15 +321,10 @@ class _AppleCardState extends State<AppleCard> {
       onDoubleTap: widget.onDoubleTap,
       child: AnimatedScale(
         scale: _pressed ? 0.978 : 1.0,
-        duration: const Duration(milliseconds: 110),
+        duration:
+            reducedMotion ? Duration.zero : const Duration(milliseconds: 110),
         curve: Curves.easeOutCubic,
-        child: TempoTouchLightEffect(
-          borderRadius: widget.borderRadius,
-          intensity: 0.58,
-          cancelOnScroll: true,
-          receiveScatter: false,
-          child: box,
-        ),
+        child: box,
       ),
     );
   }
@@ -343,9 +341,13 @@ class LiquidGlassSurface extends StatefulWidget {
   final Color? tintColor;
 
   /// Set `false` for cards inside long scrolling feeds or `FadeTransition`s to
-  /// preserve 120Hz Impeller frame pacing with optical glass rims + touch-light
-  /// scatter and zero per-row `BackdropFilter` overhead.
+  /// preserve 120Hz Impeller frame pacing with optical glass rims and zero
+  /// per-row `BackdropFilter` overhead.
   final bool blurEnabled;
+
+  /// Opt-in touch-light bloom. Defaults to `false` so only dedicated floating
+  /// circular chrome and the navbar emit touch-light effects.
+  final bool enableTouchLight;
 
   const LiquidGlassSurface({
     super.key,
@@ -356,6 +358,7 @@ class LiquidGlassSurface extends StatefulWidget {
     this.onDoubleTap,
     this.tintColor,
     this.blurEnabled = true,
+    this.enableTouchLight = false,
   });
 
   @override
@@ -441,15 +444,17 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       ),
     );
 
-    final litSurface = TempoTouchLightEffect(
-      borderRadius: widget.borderRadius,
-      isAccentSurface: widget.tintColor != null,
-      emitLight: isInteractive,
-      receiveScatter: true,
-      intensity: 0.95,
-      scatterGain: 1.05,
-      child: surface,
-    );
+    final litSurface = widget.enableTouchLight
+        ? TempoTouchLightEffect(
+            borderRadius: widget.borderRadius,
+            isAccentSurface: widget.tintColor != null,
+            emitLight: isInteractive,
+            receiveScatter: true,
+            intensity: 0.95,
+            scatterGain: 1.05,
+            child: surface,
+          )
+        : surface;
 
     if (!isInteractive) return litSurface;
 
@@ -470,8 +475,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
   }
 }
 
-/// Interactive Liquid Glass pill button with BitChord-inspired volume-preserving
-/// droplet squish (`scaleX: 1.04, scaleY: 0.94`) and specular glass rim.
+/// Interactive solid pill CTA button with tactile spring compression.
 class TempoLiquidButton extends StatefulWidget {
   final Widget child;
   final VoidCallback? onPressed;
@@ -494,14 +498,26 @@ class TempoLiquidButton extends StatefulWidget {
   State<TempoLiquidButton> createState() => _TempoLiquidButtonState();
 }
 
-class _TempoLiquidButtonState extends State<TempoLiquidButton>
-    with SingleTickerProviderStateMixin {
+class _TempoLiquidButtonState extends State<TempoLiquidButton> {
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final enabled = widget.onPressed != null;
+    final reduced = TempoAppearanceService.instance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
+    final speed = TempoAnimationSpeedService.instance;
+    final pressDur = reduced
+        ? Duration.zero
+        : speed.scale(const Duration(milliseconds: 95));
+    final releaseDur = reduced
+        ? Duration.zero
+        : speed.scale(const Duration(milliseconds: 340));
+
+    final bgColor = widget.primary
+        ? Color.lerp(c.accent, Colors.black, _pressed ? 0.08 : 0.0)!
+        : Color.lerp(c.searchBg, c.textPrimary, _pressed ? 0.06 : 0.0)!;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -511,122 +527,45 @@ class _TempoLiquidButtonState extends State<TempoLiquidButton>
       onTap: widget.onPressed,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0.0, end: _pressed ? 1.0 : 0.0),
-        duration: Duration(milliseconds: _pressed ? 110 : 280),
+        duration: _pressed ? pressDur : releaseDur,
         curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
         builder: (context, p, child) {
-          final sx = 1.0 + 0.045 * p;
-          final sy = 1.0 - 0.055 * p;
-          return Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.diagonal3Values(sx, sy, 1.0),
-            child: child,
-          );
+          final scale = 1.0 - 0.045 * p;
+          return Transform.scale(scale: scale, child: child);
         },
         child: Opacity(
           opacity: enabled ? 1.0 : 0.45,
-          child: TempoTouchLightEffect(
-            borderRadius: widget.borderRadius,
-            isAccentSurface: widget.primary,
-            enabled: enabled,
-            intensity: 1.0,
-            child: Container(
-              height: widget.height,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.borderRadius),
-                boxShadow: [
-                  BoxShadow(
-                    color: widget.primary
-                        ? c.accent.withValues(alpha: _pressed ? 0.36 : 0.24)
-                        : Colors.black.withValues(alpha: c.isDark ? 0.32 : 0.08),
-                    blurRadius: _pressed ? 18 : 14,
-                    offset: Offset(0, _pressed ? 3 : 6),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(widget.borderRadius),
-                child: TempoAppearanceService.instance.value.allowDynamicBlur
-                    ? BackdropFilter(
-                        filter: ui.ImageFilter.blur(
-                          sigmaX: TempoAppearanceService
-                                  .instance.value.betterGlassPerformance
-                              ? 14
-                              : 22,
-                          sigmaY: TempoAppearanceService
-                                  .instance.value.betterGlassPerformance
-                              ? 14
-                              : 22,
+          child: AnimatedContainer(
+            duration: pressDur,
+            curve: Curves.easeOutCubic,
+            height: widget.height,
+            padding: widget.padding,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+              border: widget.primary
+                  ? null
+                  : Border.all(color: c.cardBorder, width: 0.9),
+              boxShadow: (!c.isDark && widget.primary)
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: _pressed ? 0.05 : 0.08,
                         ),
-                        child: CustomPaint(
-                          foregroundPainter:
-                              TempoAppearanceService.instance.value.useLiquidGlass
-                                  ? LiquidGlassRimPainter(
-                                      borderRadius: widget.borderRadius,
-                                      isDark: c.isDark,
-                                      intensity: _pressed ? 1.25 : 0.98,
-                                      tintColor:
-                                          widget.primary ? c.accent : null,
-                                    )
-                                  : null,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 140),
-                            padding: widget.padding,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(widget.borderRadius),
-                              gradient: widget.primary
-                                  ? LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color.lerp(
-                                          c.accent,
-                                          Colors.white,
-                                          _pressed ? 0.24 : 0.14,
-                                        )!
-                                            .withValues(alpha: 0.90),
-                                        c.accent.withValues(alpha: 0.86),
-                                      ],
-                                    )
-                                  : LiquidGlassPalette.surfaceGradient(
-                                      isDark: c.isDark,
-                                      pressed: _pressed,
-                                    ),
-                            ),
-                            child: DefaultTextStyle.merge(
-                              style: TextStyle(
-                                color: widget.primary
-                                    ? Colors.white
-                                    : c.textPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              child: widget.child,
-                            ),
-                          ),
-                        ),
-                      )
-                    : Container(
-                        padding: widget.padding,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          borderRadius:
-                              BorderRadius.circular(widget.borderRadius),
-                          color: widget.primary ? c.accent : c.card,
-                          border: widget.primary
-                              ? null
-                              : Border.all(color: c.cardBorder, width: 0.9),
-                        ),
-                        child: DefaultTextStyle.merge(
-                          style: TextStyle(
-                            color:
-                                widget.primary ? Colors.white : c.textPrimary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          child: widget.child,
-                        ),
+                        blurRadius: _pressed ? 8 : 14,
+                        spreadRadius: -3,
+                        offset: Offset(0, _pressed ? 2 : 5),
                       ),
+                    ]
+                  : null,
+            ),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                color: widget.primary ? Colors.white : c.textPrimary,
+                fontWeight: FontWeight.w700,
               ),
+              child: widget.child,
             ),
           ),
         ),
@@ -635,9 +574,9 @@ class _TempoLiquidButtonState extends State<TempoLiquidButton>
   }
 }
 
-/// Tactile pill CTA button without optical glass refraction: compresses smoothly
-/// on press (`0.945`) and springs back with a gentle elastic overshoot bounce on
-/// release (`Curves.easeOutBack`) for crisp, smooth physical feedback.
+/// Tactile solid pill CTA button: compresses smoothly on press (`0.945`) and
+/// springs back with a gentle elastic overshoot bounce on release
+/// (`Curves.easeOutBack`) for crisp, smooth physical feedback.
 class TempoBouncyButton extends StatefulWidget {
   final Widget child;
   final VoidCallback? onPressed;
@@ -697,38 +636,36 @@ class _TempoBouncyButtonState extends State<TempoBouncyButton> {
         },
         child: Opacity(
           opacity: enabled ? 1.0 : 0.45,
-          child: TempoTouchLightEffect(
-            borderRadius: widget.borderRadius,
-            isAccentSurface: true,
-            enabled: enabled,
-            intensity: 1.0,
-            child: AnimatedContainer(
-              duration: pressDur,
-              curve: Curves.easeOutCubic,
-              height: widget.height,
-              padding: widget.padding,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Color.lerp(bg, Colors.black, _pressed ? 0.08 : 0.0),
-                borderRadius: BorderRadius.circular(widget.borderRadius),
-                boxShadow: [
-                  BoxShadow(
-                    color: bg.withValues(alpha: _pressed ? 0.18 : 0.28),
-                    blurRadius: _pressed ? 10 : 18,
-                    spreadRadius: -2,
-                    offset: Offset(0, _pressed ? 2 : 7),
-                  ),
-                ],
+          child: AnimatedContainer(
+            duration: pressDur,
+            curve: Curves.easeOutCubic,
+            height: widget.height,
+            padding: widget.padding,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Color.lerp(bg, Colors.black, _pressed ? 0.08 : 0.0),
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+              boxShadow: c.isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: _pressed ? 0.05 : 0.09,
+                        ),
+                        blurRadius: _pressed ? 8 : 14,
+                        spreadRadius: -3,
+                        offset: Offset(0, _pressed ? 2 : 5),
+                      ),
+                    ],
+            ),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                color: fg,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.15,
               ),
-              child: DefaultTextStyle.merge(
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.15,
-                ),
-                child: widget.child,
-              ),
+              child: widget.child,
             ),
           ),
         ),

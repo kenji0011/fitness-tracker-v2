@@ -16,6 +16,7 @@ import '../widgets/liquid_glass_surface.dart';
 import '../widgets/tempo_liquid_video_player.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_toast.dart';
+import '../widgets/workout_guide_pose_player.dart';
 
 class ExerciseDetailScreen extends StatefulWidget {
   final Exercise exercise;
@@ -37,6 +38,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   final _setsCtrl = TextEditingController(text: '3');
 
   bool _saving = false;
+  bool _preferPoseGuide = false;
   String _weightUnit = 'kg';
   List<LocalExerciseRecord> _history = [];
 
@@ -47,6 +49,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.exercise.isTimedExercise) {
+      _repsValue = widget.exercise.duration.clamp(15, 600);
+      _repsCtrl.text = '$_repsValue';
+    }
     _loadHistory();
   }
 
@@ -121,7 +127,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
 
   void _stepReps(int delta) {
     HapticFeedback.selectionClick();
-    final next = (_repsValue + delta).clamp(1, 100);
+    final isTimed = widget.exercise.isTimedExercise;
+    final next = (_repsValue + delta).clamp(isTimed ? 5 : 1, isTimed ? 3600 : 100);
     setState(() {
       _repsValue = next;
       _repsCtrl.text = '$next';
@@ -188,7 +195,11 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final videoPath = _resolveVideoAsset();
+    final guideEntry = widget.exercise.guideEntry;
+    final showPoseStage =
+        guideEntry != null && (videoPath == null || _preferPoseGuide);
     final weightStep = _weightUnit == 'lb' ? 5.0 : 2.5;
+    final isTimed = widget.exercise.isTimedExercise;
 
     return Scaffold(
       backgroundColor: c.scaffold,
@@ -204,20 +215,77 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
             sliver: SliverList.list(
               children: [
-                // 1. Unified Impeller-Native Liquid Glass Video Player
-                TempoLiquidVideoPlayer(
-                  assetPath: videoPath,
-                  exerciseName: widget.exercise.name,
-                  autoPlay: true,
-                  initialLooping: true,
-                  borderRadius: 24,
-                ),
+                // 1. Instant 3-frame Workout Guide Pose Demo or Liquid Glass Video Player
+                if (showPoseStage)
+                  WorkoutGuidePosePlayer(
+                    entry: guideEntry,
+                    borderRadius: 24,
+                    secondaryActionLabel: videoPath != null ? 'Video' : null,
+                    secondaryActionIcon:
+                        videoPath != null ? Icons.videocam_rounded : null,
+                    onSecondaryAction: videoPath != null
+                        ? () => setState(() => _preferPoseGuide = false)
+                        : null,
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TempoLiquidVideoPlayer(
+                        assetPath: videoPath,
+                        exerciseName: widget.exercise.name,
+                        autoPlay: true,
+                        initialLooping: true,
+                        borderRadius: 24,
+                      ),
+                      if (guideEntry != null) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: GestureDetector(
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _preferPoseGuide = true);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.searchBg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.accessibility_new_rounded,
+                                    size: 14,
+                                    color: c.textPrimary,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    '3-frame pose guide',
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 const SizedBox(height: 16),
 
-                // 2. Liquid Glass Exercise Overview & 1-Hand Stepper Logger
-                LiquidGlassSurface(
-                  borderRadius: 26,
-                  blurEnabled: false,
+                // 2. Solid Exercise Overview & 1-Hand Stepper Logger
+                AppleCard(
+                  borderRadius: 24,
                   padding: const EdgeInsets.all(18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -228,14 +296,22 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                         runSpacing: 6,
                         children: [
                           _MetaTag(
-                            label: (widget.workout.journeyName != null &&
-                                    widget.workout.journeyName!.isNotEmpty)
-                                ? widget.workout.journeyName!
-                                : widget.workout.bodyFocus,
+                            label: guideEntry?.primaryMuscle ??
+                                ((widget.workout.journeyName != null &&
+                                        widget.workout.journeyName!.isNotEmpty)
+                                    ? widget.workout.journeyName!
+                                    : widget.workout.bodyFocus),
                             c: c,
                           ),
+                          if (guideEntry != null)
+                            _MetaTag(
+                              label: guideEntry.equipment,
+                              c: c,
+                            ),
                           _MetaTag(
-                            label: widget.workout.level,
+                            label: guideEntry != null
+                                ? guideEntry.exerciseType.displayLabel
+                                : widget.workout.level,
                             accent: true,
                             c: c,
                           ),
@@ -271,7 +347,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       // 1-Hand Liquid Glass Pill Stepper Controls
                       if (widget.exercise.requiresWeightInput) ...[
                         _GlassStepperRow(
-                          label: 'Weight',
+                          label: widget.exercise.isAssistedWeight
+                              ? 'Assist'
+                              : 'Weight',
                           unit: _weightUnit,
                           controller: _weightCtrl,
                           decimal: true,
@@ -308,14 +386,14 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                         child: Divider(height: 1, color: c.divider),
                       ),
                       _GlassStepperRow(
-                        label: 'Reps',
-                        unit: 'reps',
+                        label: isTimed ? 'Duration' : 'Reps',
+                        unit: isTimed ? 'sec' : 'reps',
                         controller: _repsCtrl,
                         decimal: false,
                         decrementKey: const ValueKey('step_reps_minus'),
                         incrementKey: const ValueKey('step_reps_plus'),
-                        onDecrement: () => _stepReps(-1),
-                        onIncrement: () => _stepReps(1),
+                        onDecrement: () => _stepReps(isTimed ? -15 : -1),
+                        onIncrement: () => _stepReps(isTimed ? 15 : 1),
                         onManualChanged: (v) {
                           final parsed = int.tryParse(v);
                           if (parsed != null) _repsValue = parsed;
@@ -416,7 +494,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                                       const SizedBox(width: 8),
                                     ],
                                     Text(
-                                      '${item.setsPerformed} × ${item.repsPerformed}',
+                                      isTimed
+                                          ? '${item.setsPerformed} × ${item.repsPerformed}s'
+                                          : '${item.setsPerformed} × ${item.repsPerformed}',
                                       style: TextStyle(
                                         color: c.textPrimary,
                                         fontSize: 13.5,
@@ -543,12 +623,7 @@ class _GlassStepperRow extends StatelessWidget {
             ),
           ),
           // Unified Liquid Glass Stepper Pill Capsule housing - / value / +
-          TempoTouchLightEffect(
-            borderRadius: 999,
-            emitLight: false,
-            receiveScatter: true,
-            intensity: 0.9,
-            child: CustomPaint(
+          CustomPaint(
               foregroundPainter: LiquidGlassRimPainter(
                 borderRadius: 999,
                 isDark: c.isDark,
@@ -619,7 +694,6 @@ class _GlassStepperRow extends StatelessWidget {
                   ],
                 ),
               ),
-            ),
           ),
         ],
       ),

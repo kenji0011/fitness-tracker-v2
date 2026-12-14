@@ -15,6 +15,7 @@ import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/tempo_dither_wave_overlay.dart';
+import '../widgets/tempo_minimal_primitives.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import 'workout_detail_screen.dart';
@@ -222,202 +223,216 @@ class _FitnessJourneyDetailScreenState
               padding: const EdgeInsets.fromLTRB(18, 6, 18, 42),
               sliver: SliverList.list(
                 children: [
-                  // 1. Liquid Glass Journey Hero Deck (renders populated on Frame 0)
+                  // 1. Solid Nutrition-Style Journey Hero Deck with subtle dotted accent
                   TempoDitherWaveCard(
                     controller: _heroWaveController,
-                    borderRadius: 28,
-                    child: LiquidGlassSurface(
-                      borderRadius: 28,
-                      blurEnabled: false,
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
+                    borderRadius: 24,
+                    child: AppleCard(
+                      borderRadius: 24,
+                      padding: EdgeInsets.zero,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Stack(
                           children: [
-                            Container(
-                              width: 46,
-                              height: 46,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: accent.withValues(
-                                  alpha: c.isDark ? 0.22 : 0.14,
-                                ),
-                              ),
-                              child: Icon(
-                                journeyIcon,
+                            Positioned.fill(
+                              child: TempoSubtleHalftoneOverlay(
                                 color: accent,
-                                size: 22,
+                                cellSize: 10.5,
+                                dotRadius: 1.0,
+                                opacity: c.isDark ? 0.78 : 0.68,
+                                center: const Alignment(0.86, -0.78),
+                                elliptical: true,
+                                radiusFactor: 0.74,
                               ),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
+                            Padding(
+                              padding: const EdgeInsets.all(18),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 3.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: accent.withValues(
-                                        alpha: c.isDark ? 0.20 : 0.12,
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      Container(
+                                        width: 46,
+                                        height: 46,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: accent.withValues(
+                                            alpha: c.isDark ? 0.22 : 0.14,
+                                          ),
+                                        ),
+                                        child: Icon(
+                                          journeyIcon,
+                                          color: accent,
+                                          size: 22,
+                                        ),
                                       ),
-                                      borderRadius: BorderRadius.circular(99),
-                                    ),
-                                    child: Text(
-                                      statusLabel,
-                                      style: TextStyle(
-                                        color: accent,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 9,
+                                                vertical: 3.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: accent.withValues(
+                                                  alpha: c.isDark ? 0.20 : 0.12,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(99),
+                                              ),
+                                              child: Text(
+                                                statusLabel,
+                                                style: TextStyle(
+                                                  color: accent,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                            if (widget.journeySubtitle
+                                                .isNotEmpty) ...[
+                                              const SizedBox(height: 5),
+                                              Text(
+                                                widget.journeySubtitle,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: c.textSecondary,
+                                                  fontSize: 13,
+                                                  height: 1.35,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      // Animated Circular Progress Ring
+                                      TweenAnimationBuilder<double>(
+                                        tween: Tween<double>(
+                                          begin: 0,
+                                          end: (pct / 100.0).clamp(0.0, 1.0),
+                                        ),
+                                        duration: progressDur,
+                                        curve: Curves.easeOutCubic,
+                                        builder: (_, v, __) => SizedBox(
+                                          width: 62,
+                                          height: 62,
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              CustomPaint(
+                                                size: const Size.square(62),
+                                                painter:
+                                                    _JourneyProgressRingPainter(
+                                                  progress: v,
+                                                  trackColor: c.divider,
+                                                  activeColor: accent,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${(v * 100).round()}%',
+                                                style: TextStyle(
+                                                  color: c.textPrimary,
+                                                  fontSize: 15,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: -0.4,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // Clean Hairline-Divided Metrics Trio
+                                  TempoHairlineStatGrid(
+                                    cells: [
+                                      TempoStatCell(
+                                        label: 'Completed',
+                                        value:
+                                            '$completedCount/${workouts.length}',
+                                      ),
+                                      TempoStatCell(
+                                        label: 'Duration',
+                                        value: '$totalMins',
+                                        unit: 'min',
+                                      ),
+                                      TempoStatCell(
+                                        label: 'Exercises',
+                                        value: '$totalExercises',
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+
+                                  // Smooth Progress Bar
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(99),
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween<double>(
+                                        begin: 0,
+                                        end: (pct / 100.0).clamp(0.0, 1.0),
+                                      ),
+                                      duration: progressDur,
+                                      curve: Curves.easeOutCubic,
+                                      builder: (_, v, __) =>
+                                          LinearProgressIndicator(
+                                        value: v,
+                                        minHeight: 5.5,
+                                        backgroundColor: c.divider,
+                                        valueColor:
+                                            AlwaysStoppedAnimation<Color>(
+                                          accent,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  if (widget.journeySubtitle.isNotEmpty) ...[
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      widget.journeySubtitle,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: c.textSecondary,
-                                        fontSize: 13,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            // Animated Circular Progress Ring
-                            TweenAnimationBuilder<double>(
-                              tween: Tween<double>(
-                                begin: 0,
-                                end: (pct / 100.0).clamp(0.0, 1.0),
-                              ),
-                              duration: progressDur,
-                              curve: Curves.easeOutCubic,
-                              builder: (_, v, __) => SizedBox(
-                                width: 62,
-                                height: 62,
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    CustomPaint(
-                                      size: const Size.square(62),
-                                      painter: _JourneyProgressRingPainter(
-                                        progress: v,
-                                        trackColor: c.divider,
-                                        activeColor: accent,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${(v * 100).round()}%',
-                                      style: TextStyle(
-                                        color: c.textPrimary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.4,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
+                                  const SizedBox(height: 16),
+
+                                  // Morph-Anchored Bouncy Primary CTA
+                                  KeyedSubtree(
+                                    key: _ctaButtonKey,
+                                    child: TempoBouncyButton(
+                                      height: 52,
+                                      backgroundColor: accent,
+                                      onPressed:
+                                          _loading ? null : _startOrSelectJourney,
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const Icon(
+                                            CupertinoIcons.play_fill,
+                                            color: Colors.white,
+                                            size: 15,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(ctaLabel),
                                         ],
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
-
-                        // Recessed Metrics Trio Bar
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.isDark
-                                ? Colors.white.withValues(alpha: 0.055)
-                                : Colors.black.withValues(alpha: 0.035),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _JourneyStatCell(
-                                  label: 'Completed',
-                                  value: '$completedCount/${workouts.length}',
-                                ),
-                              ),
-                              Container(width: 1, height: 26, color: c.divider),
-                              Expanded(
-                                child: _JourneyStatCell(
-                                  label: 'Duration',
-                                  value: '$totalMins min',
-                                ),
-                              ),
-                              Container(width: 1, height: 26, color: c.divider),
-                              Expanded(
-                                child: _JourneyStatCell(
-                                  label: 'Exercises',
-                                  value: '$totalExercises',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Smooth Progress Bar
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(99),
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween<double>(
-                              begin: 0,
-                              end: (pct / 100.0).clamp(0.0, 1.0),
-                            ),
-                            duration: progressDur,
-                            curve: Curves.easeOutCubic,
-                            builder: (_, v, __) => LinearProgressIndicator(
-                              value: v,
-                              minHeight: 5.5,
-                              backgroundColor: c.divider,
-                              valueColor: AlwaysStoppedAnimation<Color>(accent),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Morph-Anchored Bouncy Primary CTA
-                        KeyedSubtree(
-                          key: _ctaButtonKey,
-                          child: TempoBouncyButton(
-                            height: 52,
-                            backgroundColor: accent,
-                            onPressed: _loading ? null : _startOrSelectJourney,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(
-                                  CupertinoIcons.play_fill,
-                                  color: Colors.white,
-                                  size: 15,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(ctaLabel),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
                   ),
                   const SizedBox(height: 24),
 
@@ -504,47 +519,6 @@ class _FitnessJourneyDetailScreenState
   }
 }
 
-class _JourneyStatCell extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _JourneyStatCell({
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: c.textPrimary,
-            fontSize: 15.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: TextStyle(
-            color: c.textTertiary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _JourneyWorkoutCard extends StatelessWidget {
   final int index;
   final Workout workout;
@@ -567,9 +541,8 @@ class _JourneyWorkoutCard extends StatelessWidget {
     final c = AppColors.of(context);
     final numStr = index.toString().padLeft(2, '0');
 
-    return LiquidGlassSurface(
-      borderRadius: 24,
-      blurEnabled: false,
+    return AppleCard(
+      borderRadius: 22,
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
       onTap: onTap,
       child: Row(

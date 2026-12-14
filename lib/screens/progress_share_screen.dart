@@ -2324,10 +2324,7 @@ class _CustomizeTemplateSheetBodyState
                   });
                   _emit();
                 },
-                child: TempoTouchLightEffect(
-                  borderRadius: 999,
-                  intensity: 0.9,
-                  child: CustomPaint(
+                child: CustomPaint(
                     foregroundPainter: LiquidGlassRimPainter(
                       borderRadius: 999,
                       isDark: mc.isDark,
@@ -2354,7 +2351,6 @@ class _CustomizeTemplateSheetBodyState
                       ),
                     ),
                   ),
-                ),
               ),
               const SizedBox(width: 8),
               Tooltip(
@@ -2368,10 +2364,7 @@ class _CustomizeTemplateSheetBodyState
                     }
                     widget.sheetController.togglePeek();
                   },
-                  child: TempoTouchLightEffect(
-                    borderRadius: 999,
-                    intensity: 0.85,
-                    child: CustomPaint(
+                  child: CustomPaint(
                       foregroundPainter: LiquidGlassRimPainter(
                         borderRadius: 999,
                         isDark: mc.isDark,
@@ -2398,7 +2391,6 @@ class _CustomizeTemplateSheetBodyState
                         ),
                       ),
                     ),
-                  ),
                 ),
               ),
             ],
@@ -2494,12 +2486,7 @@ class _CustomizeTemplateSheetBodyState
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => _toggleMetric(opt.key),
-                        child: TempoTouchLightEffect(
-                          borderRadius: 999,
-                          isAccentSurface: active,
-                          intensity: 0.92,
-                          scatterGain: 1.05,
-                          child: CustomPaint(
+                        child: CustomPaint(
                             foregroundPainter: LiquidGlassRimPainter(
                               borderRadius: 999,
                               isDark: mc.isDark,
@@ -2529,7 +2516,6 @@ class _CustomizeTemplateSheetBodyState
                               ),
                             ),
                           ),
-                        ),
                       );
                     }).toList(),
                   ),
@@ -2681,12 +2667,7 @@ class _CustomizeTemplateSheetBodyState
         HapticFeedback.selectionClick();
         onTap();
       },
-      child: TempoTouchLightEffect(
-        borderRadius: 999,
-        isAccentSurface: active,
-        intensity: 0.9,
-        scatterGain: 1.05,
-        child: CustomPaint(
+      child: CustomPaint(
           foregroundPainter: LiquidGlassRimPainter(
             borderRadius: 999,
             isDark: c.isDark,
@@ -2717,7 +2698,6 @@ class _CustomizeTemplateSheetBodyState
             ),
           ),
         ),
-      ),
     );
   }
 }

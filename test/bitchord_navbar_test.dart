@@ -137,11 +137,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 1. Tap tab 2 -> lifts lens & switches tab cleanly
-        await tester.tap(find.text('Progress'));
+        // 1. Tap Progress tab (index 3) -> lifts lens & switches tab cleanly
+        await tester.tap(find.byKey(const ValueKey('nav_tab_progress')));
         await tester.pump(const Duration(milliseconds: 60));
         await tester.pumpAndSettle();
-        expect(current, equals(2));
+        expect(current, equals(3));
 
         // 2. Smooth horizontal finger scrub across the interactive capsule from Progress -> Summary
         final capsuleRect = tester.getRect(
@@ -151,15 +151,15 @@ void main() {
           ),
         );
         final gesture = await tester.startGesture(
-          Offset(capsuleRect.left + capsuleRect.width * 0.62, capsuleRect.center.dy),
+          Offset(capsuleRect.left + capsuleRect.width * 0.70, capsuleRect.center.dy),
         );
         await tester.pump(const Duration(milliseconds: 16));
         await gesture.moveTo(
-          Offset(capsuleRect.left + capsuleRect.width * 0.35, capsuleRect.center.dy),
+          Offset(capsuleRect.left + capsuleRect.width * 0.40, capsuleRect.center.dy),
         );
         await tester.pump(const Duration(milliseconds: 16));
         await gesture.moveTo(
-          Offset(capsuleRect.left + capsuleRect.width * 0.12, capsuleRect.center.dy),
+          Offset(capsuleRect.left + capsuleRect.width * 0.10, capsuleRect.center.dy),
         );
         await tester.pump(const Duration(milliseconds: 16));
         await gesture.up();
@@ -496,14 +496,16 @@ void main() {
         await gesture.up();
         await tester.pump(const Duration(milliseconds: 120));
         await tester.pumpAndSettle();
-        expect(find.byType(TempoTouchLightEffect), findsOneWidget);
+        // Pill CTA buttons no longer emit touch-light; only floating glass
+        // circular chrome and the navbar retain TempoTouchLightEffect.
+        expect(find.byType(TempoTouchLightEffect), findsNothing);
         expect(taps, equals(1));
         expect(tester.takeException(), isNull);
       },
     );
 
     testWidgets(
-      'TempoTouchLightSplashFactory and TempoGlassCircleButton bloom and settle cleanly in Light & Dark Mode',
+      'AppTheme disables global touch-light splash while TempoGlassCircleButton retains it in Light & Dark Mode',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final appearance = TempoAppearanceService.instance;
@@ -546,14 +548,15 @@ void main() {
 
         expect(
           AppTheme.lightTheme.splashFactory,
-          isA<TempoTouchLightSplashFactory>(),
+          equals(NoSplash.splashFactory),
         );
         expect(
           AppTheme.darkTheme.splashFactory,
-          isA<TempoTouchLightSplashFactory>(),
+          equals(NoSplash.splashFactory),
         );
+        expect(find.byType(TempoTouchLightEffect), findsOneWidget);
 
-        // Quick tap on FilledButton (triggers TempoTouchLightSplashFactory)
+        // Quick tap on FilledButton (clean no-light Material tap)
         await tester.tap(find.text('Start Workout'));
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pumpAndSettle();

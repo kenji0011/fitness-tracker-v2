@@ -109,10 +109,11 @@ void main() {
     expect(await db.deleteProfile(p2.id), true);
   });
 
-  testWidgets('LiquidGlassNavBar renders 4 tabs and handles double-tap on Profile', (tester) async {
+  testWidgets('LiquidGlassNavBar renders 5 icons-only tabs, Ask Tempo button, and handles double-tap on Profile', (tester) async {
     SharedPreferences.setMockInitialValues({});
     int selected = 0;
     bool profileDoubleTapped = false;
+    bool askTempoTapped = false;
 
     await tester.pumpWidget(
       ChangeNotifierProvider(
@@ -124,6 +125,7 @@ void main() {
                 currentIndex: selected,
                 onTap: (i) => setState(() => selected = i),
                 onProfileDoubleTap: () => profileDoubleTapped = true,
+                onAskTempoTap: () => askTempoTapped = true,
               ),
             ),
           ),
@@ -131,51 +133,74 @@ void main() {
       ),
     );
 
-    expect(find.text('Summary'), findsOneWidget);
-    expect(find.text('Workout'), findsOneWidget);
-    expect(find.text('Progress'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
+    // 5 icons-only tabs present with zero visible text labels
+    expect(find.byKey(const ValueKey('nav_tab_summary')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav_tab_workout')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav_tab_nutrition')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav_tab_progress')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav_tab_profile')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask_tempo_fab')), findsOneWidget);
+    expect(find.text('Summary'), findsNothing);
+    expect(find.text('Workout'), findsNothing);
+    expect(find.text('Nutrition'), findsNothing);
+    expect(find.text('Progress'), findsNothing);
+    expect(find.text('Profile'), findsNothing);
 
-    await tester.tap(find.text('Workout'));
+    await tester.tap(find.byKey(const ValueKey('nav_tab_workout')));
     await tester.pumpAndSettle();
     expect(selected, 1);
 
-    // Drag-scrub horizontally from Workout across to Progress
-    final workoutCenter = tester.getCenter(find.text('Workout'));
-    final progressCenter = tester.getCenter(find.text('Progress'));
-    final dragGesture = await tester.startGesture(workoutCenter);
+    // Tap Nutrition tab (index 2)
+    await tester.tap(find.byKey(const ValueKey('nav_tab_nutrition')));
+    await tester.pumpAndSettle();
+    expect(selected, 2);
+
+    // Drag-scrub horizontally from Nutrition across to Progress (index 3)
+    final nutritionCenter =
+        tester.getCenter(find.byKey(const ValueKey('nav_tab_nutrition')));
+    final progressCenter =
+        tester.getCenter(find.byKey(const ValueKey('nav_tab_progress')));
+    final dragGesture = await tester.startGesture(nutritionCenter);
     await tester.pump(const Duration(milliseconds: 80));
     await dragGesture.moveTo(progressCenter);
     await tester.pump(const Duration(milliseconds: 120));
     await dragGesture.up();
     await tester.pumpAndSettle();
-    expect(selected, 2);
+    expect(selected, 3);
 
-    // Double-tap Profile tab
-    await tester.tap(find.text('Profile'));
+    // Double-tap Profile tab (index 4)
+    await tester.tap(find.byKey(const ValueKey('nav_tab_profile')));
     await tester.pump(const Duration(milliseconds: 50));
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.byKey(const ValueKey('nav_tab_profile')));
     await tester.pumpAndSettle();
     expect(profileDoubleTapped, true);
 
-    // Minimized scroll mode collapses labels smoothly into icons-only capsule
+    // Tap standalone circular Ask Tempo button
+    await tester.tap(find.byKey(const ValueKey('ask_tempo_fab')));
+    await tester.pumpAndSettle();
+    expect(askTempoTapped, true);
+
+    // Verify modern chat icon on Ask Tempo orb & outline->filled Nutrition icon parity
+    expect(find.byIcon(CupertinoIcons.chat_bubble_text_fill), findsOneWidget);
+    expect(find.byIcon(Icons.eco_outlined), findsOneWidget);
+
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (_) => ThemeProvider(),
         child: MaterialApp(
           home: Scaffold(
             bottomNavigationBar: LiquidGlassNavBar(
-              currentIndex: 0,
-              minimized: true,
+              currentIndex: 2,
               onTap: (_) {},
+              onAskTempoTap: () {},
             ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Summary'), findsNothing);
-    expect(find.text('Workout'), findsNothing);
+    expect(find.byIcon(Icons.eco_rounded), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask_tempo_fab')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -294,32 +319,67 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Progress'), findsWidgets);
-    expect(find.text('7D'), findsOneWidget);
-    expect(find.text('14D'), findsOneWidget);
-    expect(find.text('30D'), findsOneWidget);
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Recovery'), findsOneWidget);
+    expect(find.text('PRs'), findsOneWidget);
 
-    // Switch chart timeframe to 14D
-    await tester.tap(find.text('14D'));
-    await tester.pumpAndSettle();
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Weekly Volume'),
+      260,
+      scrollable: scrollable,
+    );
+    expect(find.text('Weekly Volume'), findsOneWidget);
 
-    // Scroll down to reveal heatmap, bento cards, segment switcher & PR list
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Strength Score'),
+      260,
+      scrollable: scrollable,
+    );
+    expect(find.text('Training Load'), findsOneWidget);
+    expect(find.text('Strength Score'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Activity heatmap'),
+      260,
+      scrollable: scrollable,
+    );
     expect(find.text('Activity heatmap'), findsOneWidget);
 
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -320));
+    // Scroll back to top and switch to Recovery tab (interactive 3D anatomy)
+    await tester.drag(scrollable, const Offset(0, 600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recovery'));
+    await tester.pumpAndSettle();
+    expect(find.text('Muscle Recovery'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('interactive_3d_anatomy_stage')),
+      findsOneWidget,
+    );
+
+    // Drag sideways on the 3D anatomy to rotate Front -> Back
+    await tester.drag(
+      find.byKey(const ValueKey('interactive_3d_anatomy_stage')),
+      const Offset(220, 0),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Bench Press'), findsAtLeastNWidgets(1));
+    // Double-tap the 3D anatomy to zoom in & show zoom reset pill
+    final stageCenter = tester.getCenter(
+      find.byKey(const ValueKey('interactive_3d_anatomy_stage')),
+    );
+    await tester.tapAt(stageCenter);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(stageCenter);
+    await tester.pumpAndSettle();
+    expect(find.text('2.3×'), findsOneWidget);
 
-    // Expand Exercise PR card
+    // Switch to PRs tab and expand Bench Press PR card
+    await tester.tap(find.text('PRs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bench Press'), findsAtLeastNWidgets(1));
     await tester.tap(find.text('Bench Press').last);
     await tester.pumpAndSettle();
-
-    // Switch sliding segment bar to Sessions (1)
-    await tester.tap(find.text('Sessions (1)'));
-    await tester.pumpAndSettle();
-    expect(find.text('Upper Power'), findsOneWidget);
 
     // Verify Dark Mode compatibility without overflow
     await themeProvider.toggleTheme(true);
@@ -563,26 +623,20 @@ void main() {
 
     expect(find.text('Ken ji'), findsOneWidget);
     expect(find.text('Male | 173cm | 61.0kg | 21'), findsOneWidget);
-    expect(find.text('PREFERENCES'), findsOneWidget);
-    expect(find.text('DATA & MEDIA'), findsOneWidget);
+    // Section headers and Progress photos are removed for a single unified settings card
+    expect(find.text('PREFERENCES'), findsNothing);
+    expect(find.text('DATA & MEDIA'), findsNothing);
+    expect(find.text('SECURITY & PRIVACY'), findsNothing);
+    expect(find.text('SUPPORT & INFO'), findsNothing);
+    expect(find.text('Progress photos'), findsNothing);
     expect(find.text('Appearance'), findsOneWidget);
     expect(find.text('Dark mode'), findsNothing);
     expect(find.text('Live step counter'), findsOneWidget);
-    expect(find.text('Clean light appearance active'), findsNothing);
-    expect(find.text('Private on-device album & comparison'), findsNothing);
-    expect(find.text('Export or import local JSON snapshots'), findsNothing);
+    expect(find.text('Backup & restore'), findsOneWidget);
     expect(find.text('Switch profile'), findsNothing);
     expect(find.text('Add profile'), findsNothing);
     expect(find.text('Competition'), findsNothing);
     expect(find.byIcon(CupertinoIcons.add), findsNothing);
-
-    await tester.scrollUntilVisible(
-      find.text('SECURITY & PRIVACY'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('SECURITY & PRIVACY'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Privacy & terms'),
@@ -603,37 +657,27 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('SUPPORT & INFO'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('SUPPORT & INFO'), findsOneWidget);
-    expect(find.text('About Tempo'), findsOneWidget);
-    expect(find.text('Auto-updates'), findsNothing);
-    expect(find.text('App version'), findsNothing);
-    expect(find.text('Checks GitHub releases on launch'), findsNothing);
-    expect(find.text('Permanently erase data for this profile'), findsNothing);
-
-    await tester.scrollUntilVisible(
       find.text('About Tempo'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    expect(find.text('SUPPORT & INFO'), findsNothing);
+    expect(find.text('About Tempo'), findsOneWidget);
+    expect(find.text('Auto-updates'), findsNothing);
     expect(find.text(kTempoDisplayVersion), findsNothing);
     expect(kTempoDisplayVersion.endsWith(' - R'), isTrue);
 
-    // About Tempo hosts App version, Auto-updates, and no Rust Native text
+    // About Tempo hosts single version display, Check for updates, Auto-updates, and compact 2x2 highlights
     await tester.tap(find.text('About Tempo'));
     await tester.pumpAndSettle();
     expect(find.byType(AboutAppScreen), findsOneWidget);
-    expect(find.text('Tempo'), findsNothing); // no redundant Tempo heading below About Tempo
-    expect(find.text('Your personal offline fitness companion'), findsOneWidget);
+    expect(find.text('Tempo'), findsOneWidget);
+    expect(find.text('Private, offline-first fitness tracking.'), findsOneWidget);
     expect(find.textContaining('Rust Native'), findsNothing);
-    expect(find.text('App version'), findsOneWidget);
+    expect(find.text('Check for updates'), findsOneWidget);
     expect(find.text('Auto-updates'), findsOneWidget);
-    expect(find.textContaining(kTempoDisplayVersion), findsOneWidget);
+    expect(find.text(kTempoDisplayVersion), findsOneWidget);
     await tester.tap(find.byType(TempoBackChevron));
     await tester.pumpAndSettle();
 
@@ -1562,12 +1606,17 @@ void main() {
     await tester.pumpAndSettle();
 
     // Navigate to Profile (last child in Stack)
-    await tester.tap(find.text('Profile').last);
+    await tester.tap(find.byKey(const ValueKey('nav_tab_profile')));
     await tester.pumpAndSettle();
     expect(find.text('Appearance'), findsOneWidget);
 
+    // Navigate to Nutrition tab (index 2)
+    await tester.tap(find.byKey(const ValueKey('nav_tab_nutrition')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nutrition'), findsWidgets);
+
     // Navigate back to Summary -> Profile AnimatedOpacity reaches 0.0 AND moves Offstage
-    await tester.tap(find.text('Summary').last);
+    await tester.tap(find.byKey(const ValueKey('nav_tab_summary')));
     await tester.pumpAndSettle();
 
     final summaryPane = find.ancestor(
@@ -1596,7 +1645,7 @@ void main() {
     expect(profileOffstage.offstage, isTrue);
 
     // Navigate to Workout -> Workout active (1.0, onstage), Summary & Profile faded to 0.0 & offstage
-    await tester.tap(find.text('Workout').last);
+    await tester.tap(find.byKey(const ValueKey('nav_tab_workout')));
     await tester.pumpAndSettle();
     final workoutPane = find.ancestor(
       of: find.byType(WorkoutScreen, skipOffstage: false),
@@ -2022,7 +2071,7 @@ void main() {
     int plusTaps = 0;
     int selectedTab = 0;
 
-    Widget buildHarness({required bool minimized}) {
+    Widget buildHarness() {
       return ChangeNotifierProvider.value(
         value: themeProvider,
         child: MaterialApp(
@@ -2036,7 +2085,6 @@ void main() {
             ),
             bottomNavigationBar: LiquidGlassNavBar(
               currentIndex: selectedTab,
-              minimized: minimized,
               onTap: (i) => selectedTab = i,
             ),
           ),
@@ -2044,8 +2092,8 @@ void main() {
       );
     }
 
-    // Light Mode expanded + tap glass button
-    await tester.pumpWidget(buildHarness(minimized: false));
+    // Light Mode + tap glass button
+    await tester.pumpWidget(buildHarness());
     await tester.pumpAndSettle();
     expect(find.byType(TempoGlassCircleButton), findsOneWidget);
     expect(
@@ -2059,9 +2107,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(plusTaps, 1);
 
-    // Dark Mode + minimized navbar glass capsule
+    // Dark Mode steady fixed-size navbar glass capsule
     await themeProvider.toggleTheme(true);
-    await tester.pumpWidget(buildHarness(minimized: true));
+    await tester.pumpWidget(buildHarness());
     await tester.pumpAndSettle();
     expect(find.byType(LiquidGlassNavBar), findsOneWidget);
     expect(find.byType(TempoGlassCircleButton), findsOneWidget);

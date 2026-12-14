@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/local_profile.dart';
 import '../models/workout_model.dart';
 import '../services/active_profile_provider.dart';
+import '../services/muscle_recovery_service.dart';
 import '../services/tempo_rust_db.dart';
 import '../services/weight_unit_helper.dart';
 import '../services/workout_goal_service.dart';
@@ -20,23 +21,32 @@ class QuickSetLogResult {
   final String weightUnit;
   final int sets;
   final int reps;
+  final bool isTimed;
+  final PersonalRecordResult? personalRecord;
 
   const QuickSetLogResult({
     required this.weightKg,
     required this.weightUnit,
     required this.sets,
     required this.reps,
+    this.isTimed = false,
+    this.personalRecord,
   });
 
+  bool get isPersonalRecord => personalRecord != null;
+
   String formatChip() {
-    if (weightKg > 0) {
-      final w = WeightUnitHelper.toDisplay(weightKg, weightUnit);
-      final wStr = w == w.roundToDouble()
-          ? w.toStringAsFixed(0)
-          : w.toStringAsFixed(1);
-      return '$wStr $weightUnit  $sets×$reps';
-    }
-    return '$sets×$reps';
+    final unitSuffix = isTimed ? 's' : '';
+    final base = weightKg > 0
+        ? () {
+            final w = WeightUnitHelper.toDisplay(weightKg, weightUnit);
+            final wStr = w == w.roundToDouble()
+                ? w.toStringAsFixed(0)
+                : w.toStringAsFixed(1);
+            return '$wStr $weightUnit  $sets×$reps$unitSuffix';
+          }()
+        : '$sets×$reps$unitSuffix';
+    return personalRecord != null ? 'PR  $base' : base;
   }
 }
 
@@ -79,6 +89,7 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
   double _weightValue = 20.0;
   int _setsValue = 3;
   int _repsValue = 10;
+  List<LocalExerciseRecord> _priorRecords = const [];
   String? _lastLoggedLabel;
   bool _loading = true;
   bool _saving = false;
@@ -86,6 +97,9 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
   @override
   void initState() {
     super.initState();
+    if (widget.exercise.isTimedExercise) {
+      _repsValue = widget.exercise.duration.clamp(15, 600);
+    }
     _loadPreviousRecord();
   }
 
@@ -107,19 +121,24 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
     final unit = results[1] as String;
     setState(() {
       _weightUnit = unit;
+      _priorRecords = list;
       if (list.isNotEmpty) {
         final latest = list.first;
         _weightValue = latest.weightUsed > 0
             ? WeightUnitHelper.toDisplay(latest.weightUsed, unit)
             : (unit == 'lb' ? 45.0 : 20.0);
         _setsValue = latest.setsPerformed.clamp(1, 30);
-        _repsValue = latest.repsPerformed.clamp(1, 200);
+        _repsValue = latest.repsPerformed.clamp(
+          1,
+          widget.exercise.isTimedExercise ? 3600 : 200,
+        );
         final wStr = _weightValue == _weightValue.roundToDouble()
             ? _weightValue.toStringAsFixed(0)
             : _weightValue.toStringAsFixed(1);
+        final unitSuffix = widget.exercise.isTimedExercise ? 's' : '';
         _lastLoggedLabel = widget.exercise.requiresWeightInput
-            ? 'Last: $wStr $unit  $_setsValue×$_repsValue'
-            : 'Last: $_setsValue×$_repsValue';
+            ? 'Last: $wStr $unit  $_setsValue×$_repsValue$unitSuffix'
+            : 'Last: $_setsValue×$_repsValue$unitSuffix';
       } else {
         _weightValue = unit == 'lb' ? 45.0 : 20.0;
       }
@@ -143,8 +162,9 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
 
   void _stepReps(int delta) {
     HapticFeedback.selectionClick();
+    final isTimed = widget.exercise.isTimedExercise;
     setState(() {
-      _repsValue = (_repsValue + delta).clamp(1, 200);
+      _repsValue = (_repsValue + delta).clamp(isTimed ? 5 : 1, isTimed ? 3600 : 200);
     });
   }
 
@@ -178,13 +198,27 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
       );
       profileProvider.notifyDataChanged();
       if (!mounted) return;
+      final pr = MuscleRecoveryService.evaluatePersonalRecord(
+        priorRecords: _priorRecords,
+        newWeightKg: weightKg,
+        newSets: _setsValue,
+        newReps: _repsValue,
+      );
+      if (pr != null) {
+        HapticFeedback.heavyImpact();
+      }
       final res = QuickSetLogResult(
         weightKg: weightKg,
         weightUnit: _weightUnit,
         sets: _setsValue,
         reps: _repsValue,
+        isTimed: widget.exercise.isTimedExercise,
+        personalRecord: pr,
       );
-      showTempoToast(context, 'Logged ${res.formatChip()}');
+      showTempoToast(
+        context,
+        pr != null ? '${pr.label} — ${res.formatChip()}' : 'Logged ${res.formatChip()}',
+      );
       Navigator.of(context).pop(res);
     } catch (e) {
       if (mounted) {
@@ -228,13 +262,14 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _lastLoggedLabel ?? 'Quick set log',
+                      (_lastLoggedLabel ?? 'Quick set log').toUpperCase(),
                       style: TextStyle(
                         color: _lastLoggedLabel != null
-                            ? c.accent
+                            ? (c.isDark ? c.accent : c.textPrimary)
                             : c.textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.75,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -265,14 +300,17 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
           else ...[
             Container(
               decoration: BoxDecoration(
-                color: c.searchBg,
-                borderRadius: BorderRadius.circular(22),
+                color: c.cardAlt,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: c.cardBorder, width: 1),
               ),
               child: Column(
                 children: [
                   if (widget.exercise.requiresWeightInput) ...[
                     _QuickStepperRow(
-                      label: 'Weight',
+                      label: widget.exercise.isAssistedWeight
+                          ? 'Assist'
+                          : 'Weight',
                       valueText: '$weightStr $_weightUnit',
                       onMinus: () => _stepWeight(-weightStep),
                       onPlus: () => _stepWeight(weightStep),
@@ -299,10 +337,16 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
                     color: c.divider,
                   ),
                   _QuickStepperRow(
-                    label: 'Reps',
-                    valueText: '$_repsValue',
-                    onMinus: () => _stepReps(-1),
-                    onPlus: () => _stepReps(1),
+                    label: widget.exercise.isTimedExercise ? 'Duration' : 'Reps',
+                    valueText: widget.exercise.isTimedExercise
+                        ? '${_repsValue}s'
+                        : '$_repsValue',
+                    onMinus: () => _stepReps(
+                      widget.exercise.isTimedExercise ? -15 : -1,
+                    ),
+                    onPlus: () => _stepReps(
+                      widget.exercise.isTimedExercise ? 15 : 1,
+                    ),
                   ),
                 ],
               ),
@@ -364,7 +408,7 @@ class _QuickStepperRow extends StatelessWidget {
               ),
             ),
           ),
-          _StepperPillButton(icon: CupertinoIcons.plus, onTap: onPlus),
+          _StepperPillButton(icon: CupertinoIcons.add, onTap: onPlus),
         ],
       ),
     );
@@ -386,19 +430,17 @@ class _StepperPillButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 38,
-        height: 38,
+        width: 44,
+        height: 44,
         decoration: BoxDecoration(
           color: c.card,
           shape: BoxShape.circle,
           border: Border.all(
-            color: c.isDark
-                ? Colors.white.withValues(alpha: 0.10)
-                : Colors.black.withValues(alpha: 0.06),
-            width: 0.8,
+            color: c.cardBorder,
+            width: 1,
           ),
         ),
-        child: Icon(icon, size: 16, color: c.textPrimary),
+        child: Icon(icon, size: 17, color: c.textPrimary),
       ),
     );
   }

@@ -164,21 +164,12 @@ void main() {
   });
 
   testWidgets(
-    'AppearanceSettingsScreen displays chipset Device Profile and Restore Recommended',
+    'AppearanceSettingsScreen removes Device Profile and applies fitness Graphics Presets (Lightweight, Hard, Power, Custom)',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final flagshipRec = DeviceChipsetClassifier.classify(
-        const DeviceHardwareProfile(
-          socModel: 'SM8850',
-          socManufacturer: 'QTI',
-          totalRamMb: 11350,
-          sdkInt: 37,
-          maxRefreshRateHz: 120.0,
-        ),
+      TempoAppearanceService.instance.resetForTest(
+        TempoGraphicsPreset.power.settings,
       );
-      DevicePerformanceService.instance.setRecommendationForTest(flagshipRec);
-      await TempoAppearanceService.instance.initialize(forceReload: true);
-      await TempoAppearanceService.instance.setProgressiveBlur(false);
 
       final themeProvider = ThemeProvider(autoLoad: false);
       await tester.pumpWidget(
@@ -191,21 +182,61 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -680));
-      await tester.pumpAndSettle();
-
-      expect(find.text('DEVICE PROFILE'), findsOneWidget);
-      expect(find.text('Snapdragon 8 Elite Gen 5'), findsOneWidget);
-      expect(find.text('Flagship'), findsOneWidget);
-      expect(find.text('Restore Recommended'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Restore Recommended'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Restore Recommended'));
-      await tester.pumpAndSettle();
-
-      expect(TempoAppearanceService.instance.progressiveBlur, isTrue);
+      // Device Profile section and verbose toggle subtitles are removed
+      expect(find.text('DEVICE PROFILE'), findsNothing);
       expect(find.text('Restore Recommended'), findsNothing);
+      expect(
+        find.text('Snap tabs and transitions without spring lifts or squashes'),
+        findsNothing,
+      );
+
+      // Fitness-named Graphics Presets are shown
+      expect(find.text('Graphics'), findsOneWidget);
+      expect(find.text('Lightweight'), findsOneWidget);
+      expect(find.text('Hard'), findsOneWidget);
+      expect(find.text('Power'), findsOneWidget);
+      expect(find.text('Custom'), findsNothing);
+
+      // Tap Lightweight preset -> disables blur/glass/dither waves
+      await tester.tap(find.text('Lightweight'));
+      await tester.pumpAndSettle();
+      expect(TempoAppearanceService.instance.reduceDynamicBlur, isTrue);
+      expect(TempoAppearanceService.instance.liquidGlass, isFalse);
+      expect(TempoAppearanceService.instance.ditherWaves, isFalse);
+      expect(
+        TempoAppearanceService.instance.activeGraphicsPreset,
+        TempoGraphicsPreset.lightweight,
+      );
+
+      // Tap Hard preset -> enables balanced glass performance
+      await tester.tap(find.text('Hard'));
+      await tester.pumpAndSettle();
+      expect(TempoAppearanceService.instance.liquidGlass, isTrue);
+      expect(TempoAppearanceService.instance.betterGlassPerformance, isTrue);
+      expect(TempoAppearanceService.instance.progressiveBlur, isFalse);
+      expect(
+        TempoAppearanceService.instance.activeGraphicsPreset,
+        TempoGraphicsPreset.hard,
+      );
+
+      // Manually flip a toggle -> switches indicator to Custom
+      await tester.ensureVisible(find.text('Progressive Blur'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Progressive Blur'));
+      await tester.pumpAndSettle();
+      expect(TempoAppearanceService.instance.activeGraphicsPreset, isNull);
+      await tester.ensureVisible(find.text('Custom'));
+      await tester.pumpAndSettle();
+      expect(find.text('Custom'), findsOneWidget);
+
+      // Tap Power preset -> restores full effects and clears Custom badge
+      await tester.tap(find.text('Power'));
+      await tester.pumpAndSettle();
+      expect(
+        TempoAppearanceService.instance.activeGraphicsPreset,
+        TempoGraphicsPreset.power,
+      );
+      expect(find.text('Custom'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

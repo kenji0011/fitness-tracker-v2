@@ -92,6 +92,7 @@ class TempoGlassCircleButton extends StatefulWidget {
   final Color? tintColor;
   final bool enableBlur;
   final bool enableRefraction;
+  final bool? enableTouchLight;
 
   const TempoGlassCircleButton({
     super.key,
@@ -103,6 +104,7 @@ class TempoGlassCircleButton extends StatefulWidget {
     this.tintColor,
     this.enableBlur = true,
     this.enableRefraction = false,
+    this.enableTouchLight,
   });
 
   @override
@@ -231,6 +233,35 @@ class _TempoGlassCircleButtonState extends State<TempoGlassCircleButton> {
           )
         : glassInner;
 
+    final useTouchLight = widget.enableTouchLight ?? widget.enableBlur;
+    final circleVisual = Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: widget.tintColor != null
+                ? widget.tintColor!.withValues(alpha: _pressed ? 0.28 : 0.18)
+                : Colors.black.withValues(alpha: shadowAlpha),
+            blurRadius: _pressed ? 18 : 14,
+            spreadRadius: -2,
+            offset: Offset(0, _pressed ? 3 : 5),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: useBlur
+            ? BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: blurSigma,
+                  sigmaY: blurSigma,
+                  tileMode: ui.TileMode.clamp,
+                ),
+                child: refractedChild,
+              )
+            : glassInner,
+      ),
+    );
+
     Widget btn = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
@@ -257,39 +288,14 @@ class _TempoGlassCircleButtonState extends State<TempoGlassCircleButton> {
         child: SizedBox(
           width: widget.size,
           height: widget.size,
-          child: TempoTouchLightEffect(
-            borderRadius: widget.size * 0.5,
-            isAccentSurface: widget.tintColor != null,
-            intensity: 1.08,
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: widget.tintColor != null
-                        ? widget.tintColor!
-                            .withValues(alpha: _pressed ? 0.28 : 0.18)
-                        : Colors.black.withValues(alpha: shadowAlpha),
-                    blurRadius: _pressed ? 18 : 14,
-                    spreadRadius: -2,
-                    offset: Offset(0, _pressed ? 3 : 5),
-                  ),
-                ],
-              ),
-              child: ClipOval(
-                child: useBlur
-                    ? BackdropFilter(
-                        filter: ui.ImageFilter.blur(
-                          sigmaX: blurSigma,
-                          sigmaY: blurSigma,
-                          tileMode: ui.TileMode.clamp,
-                        ),
-                        child: refractedChild,
-                      )
-                    : glassInner,
-              ),
-            ),
-          ),
+          child: useTouchLight
+              ? TempoTouchLightEffect(
+                  borderRadius: widget.size * 0.5,
+                  isAccentSurface: widget.tintColor != null,
+                  intensity: 1.08,
+                  child: circleVisual,
+                )
+              : circleVisual,
         ),
       ),
     );
@@ -368,6 +374,8 @@ class TempoSliverHeader extends StatelessWidget {
           colors: c,
           progressiveBlur: appearance.useProgressiveBlur,
           betterGlassPerformance: appearance.betterGlassPerformance,
+          allowDynamicBlur: appearance.allowDynamicBlur,
+          liquidGlass: appearance.liquidGlass,
         ),
       ),
     );
@@ -383,6 +391,8 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
   final AppColors colors;
   final bool progressiveBlur;
   final bool betterGlassPerformance;
+  final bool allowDynamicBlur;
+  final bool liquidGlass;
 
   static const double _toolbarHeight = 56.0;
   static const double _largeTitleExtra = 54.0;
@@ -396,6 +406,8 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.colors,
     required this.progressiveBlur,
     required this.betterGlassPerformance,
+    required this.allowDynamicBlur,
+    required this.liquidGlass,
   });
 
   @override
@@ -431,23 +443,33 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
         fit: StackFit.expand,
         clipBehavior: Clip.none,
         children: [
-          // Borderless 2-pass separable 625-tap Gaussian faded frosted blur
-          // matching BitChord's TopFadeBlur (zero border line, melts invisibly
-          // into crisp content 20 dp below the toolbar!).
+          // Seamless progressive frosted glass blur matching the navbar's
+          // optical density at the top and tapering via quintic smootherStep
+          // to exact 0.0 px 36 dp below the toolbar — zero hard horizontal edge.
           if (frostT > 0.01)
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              bottom: -20,
+              bottom: -36,
               child: IgnorePointer(
                 child: FrostedFadeBlurBackdrop(
                   program: TempoLiquidShaderCache.frostedFadeBlurProgram,
                   strength: frostT,
-                  maxRadiusDp: betterGlassPerformance ? 9.5 : 15.0,
-                  scrimColor: c.scaffold,
-                  scrimAlpha: c.isDark ? 0.50 : 0.56,
-                  softKnee: 0.34,
+                  maxRadiusDp: !allowDynamicBlur
+                      ? 0.0
+                      : (!liquidGlass
+                          ? 22.0
+                          : (betterGlassPerformance ? 16.0 : 22.0)),
+                  scrimColor: allowDynamicBlur
+                      ? (c.isDark
+                          ? const Color(0xFF121212)
+                          : const Color(0xFFFAFAFA))
+                      : c.scaffold,
+                  scrimAlpha: allowDynamicBlur
+                      ? (c.isDark ? 0.46 : 0.50)
+                      : (c.isDark ? 0.82 : 0.88),
+                  softKnee: 0.26,
                   dpr: dpr,
                   enableFrostedBlur: progressiveBlur,
                 ),
@@ -545,13 +567,29 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
     );
   }
 
+  bool _actionsChanged(
+    List<TempoHeaderAction> prev,
+    List<TempoHeaderAction> next,
+  ) {
+    if (prev.length != next.length) return true;
+    for (int i = 0; i < prev.length; i++) {
+      if (prev[i].tooltip != next[i].tooltip ||
+          prev[i].buttonKey != next[i].buttonKey) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   bool shouldRebuild(covariant _TempoSliverHeaderDelegate oldDelegate) =>
       oldDelegate.title != title ||
       oldDelegate.showBackButton != showBackButton ||
-      oldDelegate.actions.length != actions.length ||
+      _actionsChanged(oldDelegate.actions, actions) ||
       oldDelegate.topPadding != topPadding ||
       oldDelegate.colors.isDark != colors.isDark ||
       oldDelegate.progressiveBlur != progressiveBlur ||
-      oldDelegate.betterGlassPerformance != betterGlassPerformance;
+      oldDelegate.betterGlassPerformance != betterGlassPerformance ||
+      oldDelegate.allowDynamicBlur != allowDynamicBlur ||
+      oldDelegate.liquidGlass != liquidGlass;
 }

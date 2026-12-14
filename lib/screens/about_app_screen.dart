@@ -95,67 +95,67 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
             showBackButton: true,
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
             sliver: SliverList.list(
               children: [
-                // Brand Logo & Version Card (no redundant app name heading)
+                // 1. Hero Brand Card (Single Version Display)
                 AppleCard(
-                  borderRadius: 24,
-                  padding: const EdgeInsets.fromLTRB(24, 26, 24, 24),
+                  borderRadius: 26,
+                  padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
                   child: Column(
                     children: [
                       Container(
-                        width: 84,
-                        height: 84,
+                        width: 76,
+                        height: 76,
                         decoration: BoxDecoration(
                           color: kTempoSplashBackground,
-                          borderRadius: BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(20),
                           border: Border.all(
                             color: c.isDark
                                 ? Colors.white.withValues(alpha: 0.14)
                                 : Colors.black.withValues(alpha: 0.08),
                             width: 1,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: c.isDark ? 0.42 : 0.14,
-                              ),
-                              blurRadius: 18,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(21),
+                          borderRadius: BorderRadius.circular(19),
                           child: Image.asset(
                             'assets/tempo_app_icon.png',
-                            width: 84,
-                            height: 84,
+                            width: 76,
+                            height: 76,
                             cacheWidth: 256,
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => const Center(
-                              child: TempoDualRingLogo(size: 56),
+                              child: TempoDualRingLogo(size: 50),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       Text(
-                        'Your personal offline fitness companion',
-                        textAlign: TextAlign.center,
+                        'Tempo',
                         style: TextStyle(
                           color: c.textPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.3,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Private, offline-first fitness tracking.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 10),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
+                          horizontal: 11,
+                          vertical: 4.5,
                         ),
                         decoration: BoxDecoration(
                           color: c.searchBg,
@@ -165,8 +165,8 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                           kTempoDisplayVersion,
                           style: TextStyle(
                             color: c.textSecondary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
@@ -175,14 +175,14 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
-                // Software Updates Card (App version + Auto-updates)
+                // 2. Updates Card (No redundant version text)
                 AppleCard(
-                  borderRadius: 22,
+                  borderRadius: 24,
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(22),
                     child: Material(
                       type: MaterialType.transparency,
                       child: Column(
@@ -202,14 +202,13 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                                   child: Row(
                                     children: [
                                       _modernIconBadge(
-                                        c: c,
                                         icon: Icons.system_update_rounded,
                                         color: const Color(0xFF7A6FF0),
                                       ),
                                       const SizedBox(width: 14),
                                       Expanded(
                                         child: Text(
-                                          'App version',
+                                          'Check for updates',
                                           style: TextStyle(
                                             color: c.textPrimary,
                                             fontSize: 15.5,
@@ -217,37 +216,34 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                                           ),
                                         ),
                                       ),
-                                      if (_checkingUpdates)
+                                      if (_checkingUpdates) ...[
                                         CupertinoActivityIndicator(
                                           radius: 9,
                                           color: c.accent,
-                                        )
-                                      else if (hasUpdate)
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ] else if (hasUpdate) ...[
                                         Container(
-                                          width: 8,
-                                          height: 8,
-                                          margin: const EdgeInsets.only(right: 6),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
                                           decoration: BoxDecoration(
                                             color: c.accent,
-                                            shape: BoxShape.circle,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                          ),
+                                          child: const Text(
+                                            'Update',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ),
-                                      if (_checkingUpdates)
                                         const SizedBox(width: 6),
-                                      Text(
-                                        _checkingUpdates
-                                            ? 'Checking...'
-                                            : kTempoDisplayVersion,
-                                        style: TextStyle(
-                                          color: c.textTertiary,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
+                                      ],
                                       Icon(
                                         CupertinoIcons.chevron_right,
                                         color: c.textTertiary,
@@ -268,7 +264,6 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                             child: Row(
                               children: [
                                 _modernIconBadge(
-                                  c: c,
                                   icon: Icons.autorenew_rounded,
                                   color: c.accent,
                                 ),
@@ -298,90 +293,103 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
-                // Overview Card
+                // 3. Compact 2×2 Hairline Highlights Grid
                 AppleCard(
-                  borderRadius: 22,
-                  padding: const EdgeInsets.all(20),
+                  borderRadius: 24,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    children: [
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _HighlightTile(
+                                icon: CupertinoIcons.bolt_fill,
+                                color: c.accent,
+                                title: 'Offline First',
+                                subtitle: 'Works without internet or accounts',
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: 16,
+                              thickness: 0.6,
+                              color: c.divider,
+                            ),
+                            const Expanded(
+                              child: _HighlightTile(
+                                icon: CupertinoIcons.lock_shield_fill,
+                                color: Color(0xFF34C759),
+                                title: 'On-Device Privacy',
+                                subtitle: 'Your logs never leave this phone',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 20, thickness: 0.6, color: c.divider),
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Expanded(
+                              child: _HighlightTile(
+                                icon: CupertinoIcons.person_2_fill,
+                                color: Color(0xFF0A84FF),
+                                title: 'PIN Profiles',
+                                subtitle: 'Separate spaces on one device',
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: 16,
+                              thickness: 0.6,
+                              color: c.divider,
+                            ),
+                            const Expanded(
+                              child: _HighlightTile(
+                                icon: CupertinoIcons.arrow_down_doc_fill,
+                                color: Color(0xFF6B63F6),
+                                title: 'Local Backups',
+                                subtitle: 'Save and restore anytime',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // 4. Concise Credits & Attribution (CC BY-SA 4.0)
+                AppleCard(
+                  borderRadius: 24,
+                  padding: const EdgeInsets.all(18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Designed Around Your Routine',
+                        'Exercise Pose Illustrations',
                         style: TextStyle(
                           color: c.textPrimary,
-                          fontSize: 16.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.2,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
-                        'Track daily movement, workouts, hydration, sleep, body metrics, and progress photos in one calm space. Everything stays fast, uncluttered, and ready whenever you train, even without an internet connection.',
+                        'Adapted from Workout Guide by Bryl Lim and Everkinetic under CC BY-SA 4.0.',
                         style: TextStyle(
                           color: c.textSecondary,
-                          fontSize: 14,
-                          height: 1.52,
+                          fontSize: 13,
+                          height: 1.45,
                         ),
                       ),
                     ],
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // Highlights Card
-                AppleCard(
-                  borderRadius: 22,
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
-                    children: [
-                      _AboutHighlightRow(
-                        icon: CupertinoIcons.lock_shield_fill,
-                        color: const Color(0xFF34C759),
-                        title: 'Private by Default',
-                        subtitle:
-                            'Profiles, workout history, and progress photos remain stored directly on your device.',
-                      ),
-                      _insetDivider(c),
-                      _AboutHighlightRow(
-                        icon: CupertinoIcons.bolt_fill,
-                        color: c.accent,
-                        title: 'Offline First',
-                        subtitle:
-                            'Log sessions, daily goals, and body logs instantly with no accounts or cloud dependency.',
-                      ),
-                      _insetDivider(c),
-                      _AboutHighlightRow(
-                        icon: CupertinoIcons.person_2_fill,
-                        color: const Color(0xFF0A84FF),
-                        title: 'Multiple Local Profiles',
-                        subtitle:
-                            'Keep separate personal fitness spaces on one phone, each protected by its own 4-digit PIN.',
-                      ),
-                      _insetDivider(c),
-                      const _AboutHighlightRow(
-                        icon: CupertinoIcons.arrow_down_doc_fill,
-                        color: Color(0xFF5856D6),
-                        title: 'Portable Local Backups',
-                        subtitle:
-                            'Export or restore your training records anytime directly from your device storage.',
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                Center(
-                  child: Text(
-                    'Crafted for everyday consistency.',
-                    style: TextStyle(
-                      color: c.textTertiary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                    ),
                   ),
                 ),
               ],
@@ -393,7 +401,6 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
   }
 
   Widget _modernIconBadge({
-    required AppColors c,
     required IconData icon,
     required Color color,
   }) {
@@ -412,19 +419,19 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
 
   Widget _insetDivider(AppColors c) {
     return Padding(
-      padding: const EdgeInsets.only(left: 64, right: 18),
-      child: Divider(height: 1, thickness: 0.7, color: c.divider),
+      padding: const EdgeInsets.only(left: 62, right: 16),
+      child: Divider(height: 0.6, thickness: 0.6, color: c.divider),
     );
   }
 }
 
-class _AboutHighlightRow extends StatelessWidget {
+class _HighlightTile extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String title;
   final String subtitle;
 
-  const _AboutHighlightRow({
+  const _HighlightTile({
     required this.icon,
     required this.color,
     required this.title,
@@ -435,43 +442,36 @@ class _AboutHighlightRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-      child: Row(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 34,
-            height: 34,
-            margin: const EdgeInsets.only(top: 1),
+            width: 30,
+            height: 30,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: c.isDark ? 0.22 : 0.14),
-              borderRadius: BorderRadius.circular(10),
+              color: color,
+              shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: color, size: 17),
+            child: Icon(icon, color: Colors.white, size: 15),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 13.5,
-                    height: 1.42,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 9),
+          Text(
+            title,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 12,
+              height: 1.35,
             ),
           ),
         ],

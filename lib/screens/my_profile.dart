@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,7 +33,6 @@ import 'appearance_settings_screen.dart';
 import 'avatar_crop_screen.dart';
 import 'intro_walkthrough_screen.dart';
 import 'permissions_screen.dart';
-import 'progress_album_screen.dart';
 import 'terms_and_conditions_screen.dart';
 
 class MyProfile extends StatefulWidget {
@@ -77,16 +78,6 @@ class _MyProfileState extends State<MyProfile> {
       _maybeShowSpotlight();
     }
     _wasTickerEnabled = enabled;
-  }
-
-  Future<void> _replayFeatureHints(LocalProfile profile) async {
-    await TempoSpotlightTour.resetAllTours(profile.id);
-    if (!mounted) return;
-    showTempoToast(
-      context,
-      'Feature hints reset — visit any tab to preview',
-    );
-    _maybeShowSpotlight(forceShow: true);
   }
 
   void _maybeShowSpotlight({bool forceShow = false}) {
@@ -220,154 +211,49 @@ class _MyProfileState extends State<MyProfile> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Update profile photo',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Stored privately on this device',
-                          style: TextStyle(
-                            color: mc.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Update profile photo',
+                      style: TextStyle(
+                        color: mc.textPrimary,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
                     ),
                   ),
-                  TempoGlassCircleButton(
-                    size: 34,
-                    enableBlur: false,
-                    enableRefraction: false,
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: Icon(
-                      CupertinoIcons.xmark,
-                      size: 15,
-                      color: mc.textSecondary,
+                  GestureDetector(
+                    onTap: () => Navigator.of(ctx).pop(),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: mc.searchBg,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        CupertinoIcons.xmark,
+                        size: 16,
+                        color: mc.textSecondary,
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 18),
-              TempoLiquidButton(
-                primary: false,
-                borderRadius: 20,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 13,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(ImageSource.gallery),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF4B9EF7),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.photo_fill,
-                        color: Colors.white,
-                        size: 17,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Choose from gallery',
-                            style: TextStyle(
-                              color: mc.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Pick an existing photo and crop',
-                            style: TextStyle(
-                              color: mc.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      CupertinoIcons.chevron_right,
-                      size: 15,
-                      color: mc.textTertiary,
-                    ),
-                  ],
-                ),
+              _sheetActionRow(
+                c: mc,
+                icon: CupertinoIcons.photo_fill,
+                badgeColor: const Color(0xFF4B9EF7),
+                label: 'Choose from gallery',
+                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
               ),
               const SizedBox(height: 10),
-              TempoLiquidButton(
-                primary: false,
-                borderRadius: 20,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 13,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(ImageSource.camera),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: mc.accent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.camera_fill,
-                        color: Colors.white,
-                        size: 17,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Take photo',
-                            style: TextStyle(
-                              color: mc.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Capture a fresh portrait with camera',
-                            style: TextStyle(
-                              color: mc.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      CupertinoIcons.chevron_right,
-                      size: 15,
-                      color: mc.textTertiary,
-                    ),
-                  ],
-                ),
+              _sheetActionRow(
+                c: mc,
+                icon: CupertinoIcons.camera_fill,
+                badgeColor: mc.accent,
+                label: 'Take photo',
+                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
               ),
             ],
           ),
@@ -422,6 +308,7 @@ class _MyProfileState extends State<MyProfile> {
         TextEditingController(text: profile.dailyStepsGoal.toString());
 
     final c = AppColors.of(context, listen: false);
+    bool wantsPhotoChange = false;
     final saved = await showTempoSheet<bool>(
       context: context,
       backgroundColor: c.card,
@@ -433,14 +320,14 @@ class _MyProfileState extends State<MyProfile> {
             ? MediaQuery.viewInsetsOf(ctx).bottom
             : MediaQuery.paddingOf(ctx).bottom;
         return Padding(
-          padding: EdgeInsets.fromLTRB(20, 10, 20, bottomInset + 22),
+          padding: EdgeInsets.fromLTRB(20, 4, 20, bottomInset + 20),
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Modal Header
+                // Clean Modal Header
                 Row(
                   children: [
                     Expanded(
@@ -449,40 +336,111 @@ class _MyProfileState extends State<MyProfile> {
                         style: TextStyle(
                           color: mc.textPrimary,
                           fontSize: 20,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           letterSpacing: -0.35,
                         ),
                       ),
                     ),
-                    TempoGlassCircleButton(
-                      size: 34,
-                      enableBlur: false,
-                      enableRefraction: false,
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(ctx).pop(false),
-                      icon: Icon(
-                        CupertinoIcons.xmark,
-                        size: 15,
-                        color: mc.textSecondary,
+                    GestureDetector(
+                      onTap: () => Navigator.of(ctx).pop(false),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: mc.searchBg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          CupertinoIcons.xmark,
+                          size: 16,
+                          color: mc.textSecondary,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
 
-                // Section 1: Profile Details
-                _modalSectionLabel('PROFILE', mc),
+                // Centered Avatar + Inline Display Name Header
+                Center(
+                  child: GestureDetector(
+                    onTap: () {
+                      wantsPhotoChange = true;
+                      Navigator.of(ctx).pop(false);
+                    },
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        LocalProfileAvatar(
+                          name: profile.displayName,
+                          avatarPath: profile.avatarPath,
+                          size: 72,
+                          showBorder: true,
+                          showShadow: false,
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: mc.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: mc.card, width: 2),
+                            ),
+                            child: const Icon(
+                              CupertinoIcons.camera_fill,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  height: 46,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: mc.searchBg,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: TextField(
+                    controller: nameCtrl,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: mc.textPrimary,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
+                    decoration: InputDecoration(
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                      hintText: 'Display name',
+                      hintStyle: TextStyle(
+                        color: mc.textTertiary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Body Stats (2-Column Hairline Split)
+                _modalSectionLabel('BODY STATS', mc),
                 _modalGroupedTray(
                   mc,
                   children: [
-                    _sheetInputRow(
-                      label: 'Name',
-                      ctrl: nameCtrl,
-                      c: mc,
-                      icon: CupertinoIcons.person_fill,
-                      badgeColor: const Color(0xFF7A6FF0),
-                      numeric: false,
-                    ),
                     _sheetSplitRow(
                       left: _sheetCompactField(
                         label: 'Height',
@@ -502,8 +460,8 @@ class _MyProfileState extends State<MyProfile> {
                 ),
                 const SizedBox(height: 16),
 
-                // Section 2: Daily Goals
-                _modalSectionLabel('GOALS', mc),
+                // Daily Goals
+                _modalSectionLabel('DAILY GOALS', mc),
                 _modalGroupedTray(
                   mc,
                   children: [
@@ -528,43 +486,24 @@ class _MyProfileState extends State<MyProfile> {
                       ctrl: stepsGoalCtrl,
                       c: mc,
                       icon: Icons.directions_run_rounded,
-                      badgeColor: const Color(0xFF93DC2A),
+                      badgeColor: const Color(0xFF34C759),
                     ),
                   ],
                 ),
                 const SizedBox(height: 20),
 
-                Row(
-                  children: [
-                    Expanded(
-                      child: TempoLiquidButton(
-                        primary: false,
-                        height: 50,
-                        borderRadius: 999,
-                        onPressed: () => Navigator.of(ctx).pop(false),
-                        child: Text(
-                          'Cancel',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: TempoBouncyButton(
-                        height: 50,
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          Navigator.of(ctx).pop(true);
-                        },
-                        child: const Text('Save'),
-                      ),
-                    ),
-                  ],
+                TempoBouncyButton(
+                  height: 50,
+                  backgroundColor: mc.accent,
+                  foregroundColor: Colors.white,
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.of(ctx).pop(true);
+                  },
+                  child: const Text(
+                    'Save Changes',
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ],
             ),
@@ -573,7 +512,9 @@ class _MyProfileState extends State<MyProfile> {
       },
     );
 
-    if (saved == true && mounted) {
+    if (wantsPhotoChange && mounted) {
+      await _changeAvatar(profile);
+    } else if (saved == true && mounted) {
       final parsedWeight = double.tryParse(weightCtrl.text.trim());
       final weightKg = parsedWeight != null
           ? WeightUnitHelper.fromDisplay(parsedWeight, _weightUnit)
@@ -700,6 +641,7 @@ class _MyProfileState extends State<MyProfile> {
                 border: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 enabledBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
                 contentPadding: const EdgeInsets.symmetric(vertical: 4),
                 hintText: numeric ? '0' : 'Enter name',
                 hintStyle: TextStyle(color: c.textTertiary),
@@ -781,6 +723,7 @@ class _MyProfileState extends State<MyProfile> {
                     border: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     enabledBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
                     contentPadding: EdgeInsets.symmetric(vertical: 2),
                   ),
                 ),
@@ -842,6 +785,67 @@ class _MyProfileState extends State<MyProfile> {
     }
   }
 
+  String _formatFriendlyBackupDate(DateTime dt) {
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(local.year, local.month, local.day);
+    final diff = today.difference(day).inDays;
+    final timeStr = DateFormat('h:mm a').format(local);
+    if (diff == 0) return 'Today · $timeStr';
+    if (diff == 1) return 'Yesterday · $timeStr';
+    return '${DateFormat('MMM d, yyyy').format(local)} · $timeStr';
+  }
+
+  Widget _sheetActionRow({
+    required AppColors c,
+    required IconData icon,
+    required Color badgeColor,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        decoration: BoxDecoration(
+          color: c.searchBg,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: badgeColor,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: Colors.white, size: 17),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 15,
+              color: c.textTertiary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openBackupSheet(LocalProfile profile) async {
     final c = AppColors.of(context, listen: false);
     final profileProvider = context.read<ActiveProfileProvider>();
@@ -857,61 +861,50 @@ class _MyProfileState extends State<MyProfile> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final mc = AppColors.of(ctx);
+          final safeBottom = MediaQuery.paddingOf(ctx).bottom;
           final maxH = MediaQuery.sizeOf(ctx).height * 0.68;
           return ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxH),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              padding: EdgeInsets.fromLTRB(20, 4, 20, safeBottom + 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: mc.accent.withValues(
-                            alpha: mc.isDark ? 0.22 : 0.13,
-                          ),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          CupertinoIcons.tray_arrow_down_fill,
-                          color: mc.accent,
-                          size: 19,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Local Backup & Restore',
+                          'Backup & Restore',
                           style: TextStyle(
                             color: mc.textPrimary,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
                             letterSpacing: -0.35,
                           ),
                         ),
                       ),
-                      TempoGlassCircleButton(
-                        size: 34,
-                        enableBlur: false,
-                        enableRefraction: false,
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        icon: Icon(
-                          CupertinoIcons.xmark,
-                          size: 15,
-                          color: mc.textSecondary,
+                      GestureDetector(
+                        onTap: () => Navigator.of(ctx).pop(),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: mc.searchBg,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            CupertinoIcons.xmark,
+                            size: 16,
+                            color: mc.textSecondary,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Text(
-                    'Export your offline workouts, body metrics, hydration, and custom routines to a local JSON file on this device.',
+                    'Keep a safe copy of your workouts and progress on this phone.',
                     style: TextStyle(
                       color: mc.textSecondary,
                       fontSize: 13.5,
@@ -921,13 +914,16 @@ class _MyProfileState extends State<MyProfile> {
                   const SizedBox(height: 16),
                   TempoBouncyButton(
                     height: 50,
+                    backgroundColor: mc.accent,
+                    foregroundColor: Colors.white,
                     onPressed: busy
                         ? null
                         : () async {
                             setSheetState(() => busy = true);
                             try {
-                              final res = await LocalBackupService
-                                  .exportProfileBackup(profile);
+                              await LocalBackupService.exportProfileBackup(
+                                profile,
+                              );
                               final updated =
                                   await LocalBackupService.listBackups();
                               if (ctx.mounted) {
@@ -937,19 +933,16 @@ class _MyProfileState extends State<MyProfile> {
                                 });
                               }
                               if (mounted) {
-                                showTempoToast(
-                                  context,
-                                  'Saved ${res.fileName} (${res.recordCount} records)',
-                                );
+                                showTempoToast(context, 'Backup saved');
                               }
-                            } catch (e) {
+                            } catch (_) {
                               if (ctx.mounted) {
                                 setSheetState(() => busy = false);
                               }
                               if (mounted) {
                                 showTempoToast(
                                   context,
-                                  'Backup failed: $e',
+                                  'Could not save backup',
                                   isError: true,
                                 );
                               }
@@ -968,9 +961,10 @@ class _MyProfileState extends State<MyProfile> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          busy ? 'Working...' : 'Create local backup',
+                          busy ? 'Saving...' : 'Back Up Now',
                           style: const TextStyle(
                             color: Colors.white,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -979,7 +973,7 @@ class _MyProfileState extends State<MyProfile> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    'SAVED BACKUPS (${backups.length})',
+                    'SAVED BACKUPS',
                     style: TextStyle(
                       color: mc.textTertiary,
                       fontSize: 11.5,
@@ -991,154 +985,144 @@ class _MyProfileState extends State<MyProfile> {
                   if (backups.isEmpty)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 16,
+                        horizontal: 16,
+                        vertical: 18,
                       ),
                       decoration: BoxDecoration(
                         color: mc.searchBg,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Text(
-                        'No local backups yet. Tap above to save your first snapshot.',
+                        'No saved backups yet.',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: mc.textSecondary,
-                          fontSize: 13,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     )
                   else
                     Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: backups.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 8),
-                        itemBuilder: (_, i) {
-                          final entry = backups[i];
-                          final kb = (entry.sizeBytes / 1024).toStringAsFixed(1);
-                          final dateStr = DateFormat('MMM d, yyyy, HH:mm')
-                              .format(entry.modifiedAt.toLocal());
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
-                            ),
-                            decoration: BoxDecoration(
-                              color: mc.searchBg,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: mc.isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : Colors.black.withValues(alpha: 0.045),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        entry.fileName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: mc.textPrimary,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: mc.searchBg,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 4,
+                          ),
+                          itemCount: backups.length,
+                          separatorBuilder: (_, __) => Divider(
+                            height: 1,
+                            thickness: 0.5,
+                            color: mc.divider,
+                          ),
+                          itemBuilder: (_, i) {
+                            final entry = backups[i];
+                            final friendlyDate =
+                                _formatFriendlyBackupDate(entry.modifiedAt);
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          friendlyDate,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: mc.textPrimary,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '$dateStr ($kb KB)',
-                                        style: TextStyle(
-                                          color: mc.textSecondary,
-                                          fontSize: 12,
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Saved on this phone',
+                                          style: TextStyle(
+                                            color: mc.textTertiary,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 10),
-                                GestureDetector(
-                                  onTap: busy
-                                      ? null
-                                      : () async {
-                                          setSheetState(() => busy = true);
-                                          try {
-                                            final count = await LocalBackupService
-                                                .restoreBackupFile(
-                                              profileId: profile.id,
-                                              filePath: entry.filePath,
-                                            );
-                                            await profileProvider.refreshProfiles();
-                                            await _loadProfilePrefs();
-                                            if (ctx.mounted) {
-                                              Navigator.of(ctx).pop();
-                                            }
-                                            if (mounted) {
-                                              showTempoToast(
-                                                context,
-                                                'Restored $count local records',
+                                  const SizedBox(width: 10),
+                                  GestureDetector(
+                                    onTap: busy
+                                        ? null
+                                        : () async {
+                                            setSheetState(() => busy = true);
+                                            try {
+                                              await LocalBackupService
+                                                  .restoreBackupFile(
+                                                profileId: profile.id,
+                                                filePath: entry.filePath,
                                               );
+                                              await profileProvider
+                                                  .refreshProfiles();
+                                              await _loadProfilePrefs();
+                                              if (ctx.mounted) {
+                                                Navigator.of(ctx).pop();
+                                              }
+                                              if (mounted) {
+                                                showTempoToast(
+                                                  context,
+                                                  'Backup restored',
+                                                );
+                                              }
+                                            } catch (_) {
+                                              if (ctx.mounted) {
+                                                setSheetState(
+                                                  () => busy = false,
+                                                );
+                                              }
+                                              if (mounted) {
+                                                showTempoToast(
+                                                  context,
+                                                  'Could not restore backup',
+                                                  isError: true,
+                                                );
+                                              }
                                             }
-                                          } catch (e) {
-                                            if (ctx.mounted) {
-                                              setSheetState(() => busy = false);
-                                            }
-                                            if (mounted) {
-                                              showTempoToast(
-                                                context,
-                                                'Restore failed: $e',
-                                                isError: true,
-                                              );
-                                            }
-                                          }
-                                        },
-                                  child: TempoTouchLightEffect(
-                                    borderRadius: 999,
-                                    intensity: 0.9,
+                                          },
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
+                                        horizontal: 14,
                                         vertical: 7,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: mc.accent.withValues(
-                                          alpha: mc.isDark ? 0.22 : 0.13,
-                                        ),
-                                        borderRadius: BorderRadius.circular(999),
+                                        color: mc.accent,
+                                        borderRadius:
+                                            BorderRadius.circular(999),
                                       ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          TempoJiggIcon(
-                                            'upload',
-                                            variant: JiggIconVariant.outline,
-                                            size: 13,
-                                            color: mc.accent,
-                                            trigger: JiggIconTrigger.none,
-                                            fallbackIcon:
-                                                CupertinoIcons.arrow_up_circle,
-                                          ),
-                                          const SizedBox(width: 5),
-                                          Text(
-                                            'Restore',
-                                            style: TextStyle(
-                                              color: mc.accent,
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
+                                      child: const Text(
+                                        'Restore',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
                 ],
@@ -1214,7 +1198,7 @@ class _MyProfileState extends State<MyProfile> {
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 128),
             sliver: SliverList.list(
               children: [
-                // --- Clean Identity Header (Avatar, Name, Inline Bio/Metrics, Edit) ---
+                // --- Fitness-Themed Centered Hero Profile Card ---
                 GestureDetector(
                   key: _identityHintKey,
                   behavior: HitTestBehavior.opaque,
@@ -1223,76 +1207,148 @@ class _MyProfileState extends State<MyProfile> {
                     HapticFeedback.mediumImpact();
                     widget.onOpenProfileSwitcher?.call();
                   },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      children: [
-                        GestureDetector(
-                          key: _avatarHintKey,
-                          onTap: () => _changeAvatar(profile),
-                          child: LocalProfileAvatar(
-                            name: profile.displayName,
-                            avatarPath: profile.avatarPath,
-                            size: 64,
-                            showBorder: false,
-                            showShadow: false,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                profile.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.4,
-                                ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(28),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: c.card,
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(color: c.cardBorder, width: 0.8),
+                      ),
+                      child: Stack(
+                        children: [
+                          // Bespoke Fitness Track & Pulse Vector Backdrop
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _ProfileFitnessBackdropPainter(
+                                isDark: c.isDark,
+                                accent: c.accent,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _profileMetaLine(profile),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+                            ),
+                          ),
+                          // Floating top-right Liquid Glass Pencil Edit button
+                          Positioned(
+                            top: 12,
+                            right: 12,
+                            child: TempoGlassCircleButton(
+                              size: 38,
+                              tooltip: 'Edit profile',
+                              onPressed: () => _editProfileDetails(profile),
+                              icon: Icon(
+                                CupertinoIcons.pencil,
+                                size: 16,
+                                color: c.textPrimary,
                               ),
-                            ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        TempoGlassCircleButton(
-                          size: 38,
-                          tooltip: 'Edit profile',
-                          onPressed: () => _editProfileDetails(profile),
-                          icon: Icon(
-                            CupertinoIcons.pencil,
-                            size: 16,
-                            color: c.textPrimary,
+                          // Centered Avatar + Name + Athletic Metrics
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: Column(
+                                children: [
+                                  GestureDetector(
+                                    key: _avatarHintKey,
+                                    onTap: () => _changeAvatar(profile),
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(3),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: c.accent.withValues(
+                                                alpha: c.isDark ? 0.65 : 0.45,
+                                              ),
+                                              width: 2,
+                                            ),
+                                          ),
+                                          child: LocalProfileAvatar(
+                                            name: profile.displayName,
+                                            avatarPath: profile.avatarPath,
+                                            size: 84,
+                                            showBorder: false,
+                                            showShadow: false,
+                                          ),
+                                        ),
+                                        Positioned(
+                                          right: 0,
+                                          bottom: 0,
+                                          child: Container(
+                                            width: 28,
+                                            height: 28,
+                                            decoration: BoxDecoration(
+                                              color: c.accent,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: c.card,
+                                                width: 2.2,
+                                              ),
+                                            ),
+                                            child: const Icon(
+                                              CupertinoIcons.camera_fill,
+                                              size: 13,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Text(
+                                    profile.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: c.isDark
+                                          ? Colors.white.withValues(alpha: 0.07)
+                                          : Colors.black.withValues(alpha: 0.045),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      _profileMetaLine(profile),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 12.8,
+                                        fontWeight: FontWeight.w600,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
 
-                // --- 1. Preferences ---
-                _sectionHeader('Preferences', c),
+                // --- Single Unified Settings Card (No Section Headers) ---
                 _groupedSettingsCard(
                   c: c,
                   children: [
@@ -1321,27 +1377,6 @@ class _MyProfileState extends State<MyProfile> {
                       value: _liveStepsEnabled,
                       onChanged: _toggleLiveSteps,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // --- 2. Data & Media ---
-                _sectionHeader('Data & Media', c),
-                _groupedSettingsCard(
-                  c: c,
-                  children: [
-                    _settingTile(
-                      icon: CupertinoIcons.photo_on_rectangle,
-                      badgeColor: const Color(0xFF0A84FF),
-                      title: 'Progress photos',
-                      c: c,
-                      onTapWithContext: (rowCtx) => pushTempoMorphRoute<void>(
-                        context: context,
-                        sourceContext: rowCtx,
-                        sourceBorderRadius: 18,
-                        builder: (_) => const ProgressAlbumScreen(),
-                      ),
-                    ),
                     _settingTile(
                       icon: Icons.backup_rounded,
                       badgeColor: c.accent,
@@ -1349,15 +1384,6 @@ class _MyProfileState extends State<MyProfile> {
                       c: c,
                       onTap: () => _openBackupSheet(profile),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // --- 3. Security & Privacy ---
-                _sectionHeader('Security & Privacy', c),
-                _groupedSettingsCard(
-                  c: c,
-                  children: [
                     _settingTile(
                       icon: Icons.pin_rounded,
                       badgeColor: const Color(0xFF30D158),
@@ -1373,7 +1399,7 @@ class _MyProfileState extends State<MyProfile> {
                       onTap: () => profileProvider.lockSession(),
                     ),
                     _settingTile(
-                      icon: Icons.tune_rounded,
+                      icon: CupertinoIcons.slider_horizontal_3,
                       badgeColor: const Color(0xFFFF9F0A),
                       title: 'Device permissions',
                       c: c,
@@ -1396,17 +1422,8 @@ class _MyProfileState extends State<MyProfile> {
                         builder: (_) => const TermsAndConditionsScreen(),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // --- 4. Support & Info ---
-                _sectionHeader('Support & Info', c),
-                _groupedSettingsCard(
-                  c: c,
-                  children: [
                     _settingTile(
-                      icon: CupertinoIcons.compass_fill,
+                      icon: CupertinoIcons.question,
                       badgeColor: const Color(0xFF30B0C7),
                       title: 'App guide',
                       c: c,
@@ -1420,19 +1437,12 @@ class _MyProfileState extends State<MyProfile> {
                         ),
                       ),
                     ),
-                    _settingTile(
-                      icon: CupertinoIcons.wand_stars,
-                      badgeColor: c.accent,
-                      title: 'Replay feature hints',
-                      c: c,
-                      onTap: () => _replayFeatureHints(profile),
-                    ),
                     ValueListenableBuilder<TempoReleaseInfo?>(
                       valueListenable: AppUpdateService.availableRelease,
                       builder: (context, pendingRelease, _) {
                         final hasUpdate = pendingRelease != null;
                         return _settingTile(
-                          icon: CupertinoIcons.app_badge_fill,
+                          icon: CupertinoIcons.info_circle,
                           badgeColor: const Color(0xFF0A84FF),
                           title: 'About Tempo',
                           trailingWidget: hasUpdate
@@ -1457,14 +1467,6 @@ class _MyProfileState extends State<MyProfile> {
                         );
                       },
                     ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-
-                // --- 5. Account Danger Zone (Safely Separated) ---
-                _groupedSettingsCard(
-                  c: c,
-                  children: [
                     _settingTile(
                       icon: CupertinoIcons.person_crop_circle_badge_xmark,
                       badgeColor: const Color(0xFFFF3B30),
@@ -1479,21 +1481,6 @@ class _MyProfileState extends State<MyProfile> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _sectionHeader(String title, AppColors c) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Text(
-        title.toUpperCase(),
-        style: TextStyle(
-          color: c.textTertiary,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.65,
-        ),
       ),
     );
   }
@@ -1656,4 +1643,116 @@ class _MyProfileState extends State<MyProfile> {
       ),
     );
   }
+}
+
+/// Bespoke Impeller-native fitness backdrop for the centered Profile hero card:
+/// concentric running-track arcs, subtle halftone dot field, rhythmic tempo
+/// pulse horizon, and warm Tempo Orange upper-center glow.
+class _ProfileFitnessBackdropPainter extends CustomPainter {
+  final bool isDark;
+  final Color accent;
+
+  const _ProfileFitnessBackdropPainter({
+    required this.isDark,
+    required this.accent,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+
+    // 1. Ambient Tempo Orange radial warmth behind the centered avatar
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0, -0.45),
+        radius: 0.92,
+        colors: [
+          accent.withValues(alpha: isDark ? 0.22 : 0.14),
+          accent.withValues(alpha: isDark ? 0.05 : 0.03),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(rect);
+    canvas.drawRect(rect, glowPaint);
+
+    // 2. Subtle athletic halftone dot grid across upper backdrop
+    final dotPaint = Paint()
+      ..color = (isDark ? Colors.white : Colors.black)
+          .withValues(alpha: isDark ? 0.065 : 0.045);
+    const spacing = 14.0;
+    for (double y = 12; y < size.height * 0.72; y += spacing) {
+      final fade = (1.0 - (y / (size.height * 0.72))).clamp(0.0, 1.0);
+      dotPaint.color = (isDark ? Colors.white : Colors.black)
+          .withValues(alpha: (isDark ? 0.07 : 0.05) * fade);
+      for (double x = 12; x < size.width - 8; x += spacing) {
+        canvas.drawCircle(Offset(x, y), 0.9, dotPaint);
+      }
+    }
+
+    // 3. Concentric athletic track / stadium lane arcs radiating around avatar
+    final center = Offset(size.width * 0.5, 68);
+    final arcBase = isDark ? Colors.white : const Color(0xFF1A1D24);
+    final radii = [58.0, 82.0, 108.0, 138.0];
+    for (int i = 0; i < radii.length; i++) {
+      final r = radii[i];
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = i == 0 ? 1.0 : 0.75
+        ..color = (i == 0 ? accent : arcBase)
+            .withValues(alpha: (isDark ? 0.14 : 0.09) * (1.0 - i * 0.16));
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: r),
+        math.pi * 0.12,
+        math.pi * 0.76,
+        false,
+        paint,
+      );
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: r),
+        math.pi * 1.12,
+        math.pi * 0.76,
+        false,
+        paint,
+      );
+    }
+
+    // 4. Subtle rhythmic tempo / ECG pulse trace behind the avatar midline
+    final midY = 68.0;
+    final path = Path()
+      ..moveTo(0, midY)
+      ..lineTo(size.width * 0.16, midY)
+      ..lineTo(size.width * 0.21, midY - 8)
+      ..lineTo(size.width * 0.25, midY + 12)
+      ..lineTo(size.width * 0.29, midY - 16)
+      ..lineTo(size.width * 0.33, midY + 6)
+      ..lineTo(size.width * 0.37, midY)
+      ..lineTo(size.width * 0.63, midY)
+      ..lineTo(size.width * 0.67, midY - 6)
+      ..lineTo(size.width * 0.71, midY + 14)
+      ..lineTo(size.width * 0.75, midY - 15)
+      ..lineTo(size.width * 0.79, midY + 7)
+      ..lineTo(size.width * 0.84, midY)
+      ..lineTo(size.width, midY);
+
+    final pulsePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..shader = LinearGradient(
+        colors: [
+          Colors.transparent,
+          accent.withValues(alpha: isDark ? 0.34 : 0.26),
+          Colors.transparent,
+          accent.withValues(alpha: isDark ? 0.34 : 0.26),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.25, 0.50, 0.75, 1.0],
+      ).createShader(rect);
+    canvas.drawPath(path, pulsePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ProfileFitnessBackdropPainter oldDelegate) =>
+      oldDelegate.isDark != isDark || oldDelegate.accent != accent;
 }

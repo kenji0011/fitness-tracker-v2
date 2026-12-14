@@ -1,17 +1,27 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import '../models/workout_model.dart';
+import '../services/animation_speed_service.dart';
+import '../services/appearance_service.dart';
 import '../theme/app_colors.dart';
 import 'liquid_glass_surface.dart';
 import 'tempo_liquid_video_player.dart';
 import 'tempo_sliver_header.dart';
+import 'workout_guide_pose_player.dart';
 
-/// Tactile slide-to-confirm pill with a clean solid track (zero washed-out
-/// translucent tinted backgrounds) and a solid accent thumb + fill trail.
+/// Tactile 120Hz spring-physics slide-to-confirm pill with:
+/// - Smooth magnetic arming threshold (`>= 0.88`) with animated thumb/icon morph
+/// - Velocity-reactive thumb stretch while sliding & gentle idle label shimmer
+/// - Real `SpringSimulation` post-release return inheriting fling velocity on cancel
+/// - Dedicated post-release lock-and-bloom confirmation animation on confirm
+///   (never awkwardly snaps the thumb back to the left while dismissing)
 class TempoSlideActionBar extends StatefulWidget {
   final String label;
   final IconData icon;
@@ -35,44 +45,199 @@ class TempoSlideActionBar extends StatefulWidget {
 }
 
 class _TempoSlideActionBarState extends State<TempoSlideActionBar>
-    with SingleTickerProviderStateMixin {
-  double _progress = 0.0;
+    with TickerProviderStateMixin {
+  static const double _armThreshold = 0.88;
+
+  late final AnimationController _slideController;
+  late final AnimationController _armController;
+  late final AnimationController _confirmController;
+  late final AnimationController _shimmerController;
+
   bool _armed = false;
   bool _dragging = false;
+  bool _downOnThumb = false;
+  bool _confirming = false;
   double _grabOffsetX = 0.0;
-  late final AnimationController _resetController;
-  double _resetStart = 0.0;
+  double _dragVelocityStretch = 0.0;
+  Timer? _confirmCallbackTimer;
+  Timer? _postConfirmResetTimer;
+
+  double get _progress => _slideController.value.clamp(0.0, 1.0);
 
   @override
   void initState() {
     super.initState();
-    _resetController = AnimationController(
+    _slideController = AnimationController.unbounded(vsync: this, value: 0.0);
+    _armController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+      value: 0.0,
+    );
+    _confirmController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 240),
-    )..addListener(() {
-        setState(() {
-          _progress = _resetStart *
-              (1.0 - Curves.easeOutCubic.transform(_resetController.value));
-        });
-      });
+      value: 0.0,
+    );
+    _shimmerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncShimmerLoop();
+  }
+
+  void _syncShimmerLoop() {
+    final reduced = TempoAppearanceService.instance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
+    if (reduced || _dragging || _confirming) {
+      if (_shimmerController.isAnimating) {
+        _shimmerController.stop();
+        _shimmerController.value = 0.0;
+      }
+    } else if (!_shimmerController.isAnimating) {
+      _shimmerController.repeat();
+    }
   }
 
   @override
   void dispose() {
-    _resetController.dispose();
+    _confirmCallbackTimer?.cancel();
+    _postConfirmResetTimer?.cancel();
+    _slideController.dispose();
+    _armController.dispose();
+    _confirmController.dispose();
+    _shimmerController.dispose();
     super.dispose();
   }
 
-  void _animateBack() {
+  void _springBack({double normalizedVelocity = 0.0}) {
+    final reduced = TempoAppearanceService.instance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
     _armed = false;
     _dragging = false;
-    _resetStart = _progress;
-    _resetController.forward(from: 0);
+    _dragVelocityStretch = 0.0;
+    _armController.animateTo(
+      0.0,
+      duration: reduced
+          ? Duration.zero
+          : TempoAnimationSpeedService.instance
+              .scale(const Duration(milliseconds: 140)),
+      curve: Curves.easeOutCubic,
+    );
+
+    if (reduced || _slideController.value <= 0.002) {
+      _slideController.stop();
+      _slideController.value = 0.0;
+      _syncShimmerLoop();
+      if (mounted) setState(() {});
+      return;
+    }
+
+    // Real SpringSimulation carrying release velocity smoothly back to 0.0
+    final speedFactor = (TempoAnimationSpeedService.instance
+                .scale(const Duration(milliseconds: 1000))
+                .inMilliseconds /
+            1000.0)
+        .clamp(0.5, 1.5);
+    final stiffness = (320.0 / (speedFactor * speedFactor)).clamp(180.0, 560.0);
+    final damping = (2.0 * math.sqrt(stiffness) * 0.86);
+    final clampedVel = normalizedVelocity.clamp(-3.2, 1.4);
+    final sim = SpringSimulation(
+      SpringDescription(mass: 1.0, stiffness: stiffness, damping: damping),
+      _slideController.value.clamp(0.0, 1.0),
+      0.0,
+      clampedVel,
+      tolerance: const Tolerance(distance: 0.001, velocity: 0.01),
+    );
+    _slideController.animateWith(sim).whenCompleteOrCancel(() {
+      if (mounted && !_dragging && !_confirming) {
+        _slideController.value = 0.0;
+        _syncShimmerLoop();
+      }
+    });
+    if (mounted) setState(() {});
+  }
+
+  void _triggerConfirmed() {
+    final reduced = TempoAppearanceService.instance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
+    _confirmCallbackTimer?.cancel();
+    _postConfirmResetTimer?.cancel();
+
+    setState(() {
+      _dragging = false;
+      _armed = true;
+      _confirming = true;
+      _dragVelocityStretch = 0.0;
+    });
+    _syncShimmerLoop();
+    HapticFeedback.heavyImpact();
+
+    if (reduced) {
+      _slideController.value = 1.0;
+      _armController.value = 1.0;
+      _confirmController.value = 1.0;
+      widget.onConfirmed();
+      _scheduleIdleResetIfStillMounted();
+      return;
+    }
+
+    final confirmDur = TempoAnimationSpeedService.instance
+        .scale(const Duration(milliseconds: 230));
+    final lockDur = TempoAnimationSpeedService.instance
+        .scale(const Duration(milliseconds: 90));
+
+    _slideController.animateTo(
+      1.0,
+      duration: lockDur,
+      curve: Curves.easeOutCubic,
+    );
+    _armController.animateTo(
+      1.0,
+      duration: lockDur,
+      curve: Curves.easeOutCubic,
+    );
+    _confirmController
+      ..duration = confirmDur
+      ..forward(from: 0.0);
+
+    // Fire callback right as the confirmation bloom lands so sheets/rest stages
+    // transition cleanly while the confirmed accent capsule is locked at 100%.
+    final fireDelay = Duration(
+      milliseconds: (confirmDur.inMilliseconds * 0.88).round().clamp(90, 260),
+    );
+    _confirmCallbackTimer = Timer(fireDelay, () {
+      if (!mounted) return;
+      widget.onConfirmed();
+      _scheduleIdleResetIfStillMounted();
+    });
+  }
+
+  void _scheduleIdleResetIfStillMounted() {
+    _postConfirmResetTimer?.cancel();
+    _postConfirmResetTimer = Timer(const Duration(milliseconds: 520), () {
+      if (!mounted) return;
+      setState(() {
+        _confirming = false;
+        _armed = false;
+        _dragging = false;
+      });
+      _confirmController.value = 0.0;
+      _armController.value = 0.0;
+      _slideController.value = 0.0;
+      _syncShimmerLoop();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final reduced = TempoAppearanceService.instance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
     final knobSize = widget.height - 8;
     final trackColor = widget.recessedTrack ? c.searchBg : c.card;
 
@@ -80,149 +245,398 @@ class _TempoSlideActionBarState extends State<TempoSlideActionBar>
       builder: (context, constraints) {
         final maxTravel =
             (constraints.maxWidth - knobSize - 8).clamp(1.0, 1000.0);
-        final knobLeft = 4.0 + (maxTravel * _progress);
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onHorizontalDragStart: (details) {
-            _resetController.stop();
-            // Only begin dragging when starting near the circular thumb
+          onHorizontalDragDown: (details) {
+            if (_confirming) {
+              _downOnThumb = false;
+              return;
+            }
+            final knobLeft = 4.0 + (maxTravel * _progress);
             final touchX = details.localPosition.dx;
             final thumbCenterX = knobLeft + knobSize / 2;
-            if ((touchX - thumbCenterX).abs() <= knobSize * 0.9) {
+            if ((touchX - thumbCenterX).abs() <= knobSize * 1.15) {
+              _downOnThumb = true;
+              _grabOffsetX = (touchX - knobLeft).clamp(0.0, knobSize);
+            } else {
+              _downOnThumb = false;
+            }
+          },
+          onHorizontalDragStart: (details) {
+            if (_confirming) return;
+            _slideController.stop();
+            final knobLeft = 4.0 + (maxTravel * _progress);
+            final touchX = details.localPosition.dx;
+            final thumbCenterX = knobLeft + knobSize / 2;
+            if (_downOnThumb ||
+                (touchX - thumbCenterX).abs() <= knobSize * 1.15) {
               _dragging = true;
-              _grabOffsetX = touchX - knobLeft;
+              if (!_downOnThumb) {
+                _grabOffsetX = (touchX - knobLeft).clamp(0.0, knobSize);
+              }
+              _syncShimmerLoop();
               HapticFeedback.selectionClick();
+              setState(() {});
             } else {
               _dragging = false;
             }
           },
           onHorizontalDragUpdate: (details) {
-            if (!_dragging) return;
+            if (!_dragging || _confirming) return;
             final desiredLeft = details.localPosition.dx - _grabOffsetX;
-            final next = ((desiredLeft - 4.0) / maxTravel).clamp(0.0, 1.0);
-            final nowArmed = next >= 0.96;
+            final raw = ((desiredLeft - 4.0) / maxTravel).clamp(0.0, 1.0);
+            // Smooth magnetic pull into full lock once past arm threshold
+            final visualProgress = raw >= _armThreshold
+                ? (raw +
+                        (1.0 - raw) *
+                            ((raw - _armThreshold) / (1.0 - _armThreshold))
+                                .clamp(0.0, 1.0) *
+                            0.65)
+                    .clamp(0.0, 1.0)
+                : raw;
+            final nowArmed = raw >= _armThreshold;
             if (nowArmed && !_armed) {
               HapticFeedback.mediumImpact();
+              _armController.animateTo(
+                1.0,
+                duration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 140),
+                curve: Curves.easeOutCubic,
+              );
             } else if (!nowArmed && _armed) {
               HapticFeedback.selectionClick();
+              _armController.animateTo(
+                0.0,
+                duration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 130),
+                curve: Curves.easeOutCubic,
+              );
             }
+
+            final dx = details.delta.dx;
+            final nextStretch = reduced
+                ? 0.0
+                : (dx.abs() / 22.0).clamp(0.0, 0.075);
+
+            _slideController.value = visualProgress;
             setState(() {
-              _progress = nowArmed ? 1.0 : next;
               _armed = nowArmed;
+              _dragVelocityStretch =
+                  ui.lerpDouble(_dragVelocityStretch, nextStretch, 0.35)!;
             });
           },
-          onHorizontalDragEnd: (_) {
-            if (!_dragging) return;
-            if (_armed) {
-              HapticFeedback.heavyImpact();
-              widget.onConfirmed();
+          onHorizontalDragEnd: (details) {
+            if (!_dragging || _confirming) return;
+            final velNorm = (details.primaryVelocity ?? 0.0) / maxTravel;
+            // Allow brisk forward fling near the end to complete naturally
+            final flingConfirmed =
+                _armed || (_progress >= 0.78 && velNorm >= 2.2);
+            if (flingConfirmed) {
+              _triggerConfirmed();
+            } else {
+              _springBack(normalizedVelocity: velNorm);
             }
-            _animateBack();
           },
           onHorizontalDragCancel: () {
-            if (_dragging) {
-              _animateBack();
+            if (_dragging && !_confirming) {
+              _springBack();
             }
           },
-          child: Container(
-            height: widget.height,
-            decoration: BoxDecoration(
-              color: trackColor,
-              borderRadius: BorderRadius.circular(999),
-              boxShadow: widget.recessedTrack
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: c.isDark ? 0.28 : 0.06,
-                        ),
-                        blurRadius: 16,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Solid accent trail that cleanly grows behind the thumb while dragging
-                  if (_progress > 0.005)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: (knobLeft + knobSize + 4)
-                          .clamp(knobSize + 8, constraints.maxWidth),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: widget.accentColor,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
+          child: AnimatedBuilder(
+            animation: Listenable.merge([
+              _slideController,
+              _armController,
+              _confirmController,
+              _shimmerController,
+            ]),
+            builder: (context, _) {
+              final progress = _progress;
+              final armT = Curves.easeOutCubic.transform(
+                _armController.value.clamp(0.0, 1.0),
+              );
+              final confirmT = _confirmController.value.clamp(0.0, 1.0);
+              final confirmEase = Curves.easeOutCubic.transform(confirmT);
+
+              // Subtle celebratory pill bloom when confirmed (peaks gently at mid-confirm)
+              final confirmPop = _confirming && !reduced
+                  ? 1.0 + math.sin(confirmT * math.pi) * 0.026
+                  : 1.0;
+
+              final knobLeft = 4.0 + (maxTravel * progress);
+              final trailWidth = _confirming
+                  ? constraints.maxWidth
+                  : (knobLeft + knobSize + 4)
+                      .clamp(knobSize + 8, constraints.maxWidth);
+
+              // Smooth resting label fade & slight right drift
+              final restLabelOpacity =
+                  ((1.0 - progress * 1.65) * (1.0 - confirmEase))
+                      .clamp(0.0, 1.0);
+              final restLabelDx = progress * 18.0;
+
+              // Smooth armed label crossfade (hides once confirmed bloom takes over)
+              final armedLabelOpacity =
+                  (((progress - 0.72) / 0.22).clamp(0.0, 1.0) *
+                          (1.0 - confirmEase * 1.6))
+                      .clamp(0.0, 1.0);
+
+              // Thumb droplet scale + velocity stretch while dragging, fades into centered check on confirm
+              final thumbScale =
+                  (1.0 + 0.055 * armT) * (1.0 - confirmEase * 0.35);
+              final thumbSx = thumbScale * (1.0 + _dragVelocityStretch);
+              final thumbSy = thumbScale * (1.0 - _dragVelocityStretch * 0.55);
+              final thumbOpacity = (1.0 - confirmEase * 1.8).clamp(0.0, 1.0);
+
+              final thumbBg = Color.lerp(
+                widget.accentColor,
+                Colors.white,
+                armT,
+              )!;
+              final thumbIconColor = Color.lerp(
+                Colors.white,
+                widget.accentColor,
+                armT,
+              )!;
+
+              return Transform.scale(
+                scale: confirmPop,
+                child: Container(
+                  width: double.infinity,
+                  height: widget.height,
+                  decoration: BoxDecoration(
+                    color: trackColor,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: Color.lerp(
+                        c.cardBorder,
+                        widget.accentColor.withValues(alpha: 0.45),
+                        math.max(armT * 0.7, confirmEase),
+                      )!,
+                      width: 0.9,
                     ),
-                  // Crisp centered label on solid track (switches to "Release to confirm" when armed)
-                  if (_armed)
-                    Padding(
-                      padding: EdgeInsets.only(right: knobSize + 12, left: 18),
-                      child: const Text(
-                        'Release to confirm',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.15,
-                        ),
-                      ),
-                    )
-                  else
-                    Opacity(
-                      opacity: (1.0 - _progress * 1.45).clamp(0.0, 1.0),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 54),
-                        child: Text(
-                          widget.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.15,
+                    boxShadow: widget.recessedTrack && !_confirming
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: (_confirming || _armed
+                                      ? widget.accentColor
+                                      : Colors.black)
+                                  .withValues(
+                                alpha: _confirming
+                                    ? 0.30
+                                    : (_armed
+                                        ? 0.22
+                                        : (c.isDark ? 0.28 : 0.06)),
+                              ),
+                              blurRadius: _confirming ? 20 : 16,
+                              offset: const Offset(0, 5),
+                            ),
+                          ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // 1. Growing accent fill trail behind thumb
+                        if (progress > 0.004 || _confirming)
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: trailWidth,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  colors: [
+                                    widget.accentColor.withValues(alpha: 0.92),
+                                    Color.lerp(
+                                      widget.accentColor,
+                                      Colors.white,
+                                      0.08 * armT,
+                                    )!,
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
-                  // Solid circular draggable thumb glued 1:1 to finger
-                  Positioned(
-                    left: knobLeft,
-                    child: Container(
-                      width: knobSize,
-                      height: knobSize,
-                      decoration: BoxDecoration(
-                        color: _armed ? Colors.white : widget.accentColor,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.16),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
+
+                        // 2. Resting label with gentle directional shimmer when idle
+                        if (restLabelOpacity > 0.01)
+                          Opacity(
+                            opacity: restLabelOpacity,
+                            child: Transform.translate(
+                              offset: Offset(restLabelDx, 0),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 54),
+                                child: _ShimmerSlideLabel(
+                                  text: widget.label,
+                                  color: c.textPrimary,
+                                  shimmerColor: c.isDark
+                                      ? Colors.white
+                                      : widget.accentColor,
+                                  shimmerProgress:
+                                      (!reduced && !_dragging && !_confirming)
+                                          ? _shimmerController.value
+                                          : -1.0,
+                                ),
+                              ),
+                            ),
                           ),
-                        ],
-                      ),
-                      child: Icon(
-                        _armed ? CupertinoIcons.checkmark_alt : widget.icon,
-                        color: _armed ? widget.accentColor : Colors.white,
-                        size: 19,
-                      ),
+
+                        // 3. Armed "Release to confirm" label
+                        if (armedLabelOpacity > 0.01)
+                          Opacity(
+                            opacity: armedLabelOpacity,
+                            child: Transform.translate(
+                              offset: Offset(0, (1.0 - armedLabelOpacity) * 4),
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  right: knobSize + 12,
+                                  left: 18,
+                                ),
+                                child: const Text(
+                                  'Release to confirm',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.15,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                        // 4. Post-release centered confirmation checkmark bloom
+                        if (_confirming && confirmEase > 0.05)
+                          Opacity(
+                            opacity: confirmEase.clamp(0.0, 1.0),
+                            child: Transform.scale(
+                              scale: reduced
+                                  ? 1.0
+                                  : Curves.easeOutBack.transform(
+                                      ((confirmT - 0.12) / 0.88)
+                                          .clamp(0.0, 1.0),
+                                    ),
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  CupertinoIcons.checkmark_alt,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                        // 5. Post-release confirmation sheen sweep across locked pill
+                        if (_confirming && !reduced && confirmT < 0.98)
+                          IgnorePointer(
+                            child: Transform.translate(
+                              offset: Offset(
+                                (confirmT * 2.1 - 0.55) * constraints.maxWidth,
+                                0,
+                              ),
+                              child: Container(
+                                width: constraints.maxWidth * 0.36,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      Colors.white.withValues(alpha: 0.0),
+                                      Colors.white.withValues(alpha: 0.36),
+                                      Colors.white.withValues(alpha: 0.0),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+
+                        // 6. Circular draggable thumb (morphs smoothly when armed;
+                        //    dissolves cleanly into the centered check on confirm)
+                        if (thumbOpacity > 0.01)
+                          Positioned(
+                            left: knobLeft,
+                            child: Opacity(
+                              opacity: thumbOpacity,
+                              child: Transform(
+                                alignment: Alignment.center,
+                                transform: Matrix4.diagonal3Values(
+                                  thumbSx,
+                                  thumbSy,
+                                  1.0,
+                                ),
+                                child: Container(
+                                  width: knobSize,
+                                  height: knobSize,
+                                  decoration: BoxDecoration(
+                                    color: thumbBg,
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: (_armed
+                                                ? widget.accentColor
+                                                : Colors.black)
+                                            .withValues(
+                                          alpha: _armed ? 0.30 : 0.18,
+                                        ),
+                                        blurRadius: _armed ? 14 : 10,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      Opacity(
+                                        opacity: (1.0 - armT).clamp(0.0, 1.0),
+                                        child: Transform.scale(
+                                          scale: 1.0 - 0.25 * armT,
+                                          child: Icon(
+                                            widget.icon,
+                                            color: thumbIconColor,
+                                            size: 19,
+                                          ),
+                                        ),
+                                      ),
+                                      Opacity(
+                                        opacity: armT,
+                                        child: Transform.scale(
+                                          scale: 0.72 + 0.28 * armT,
+                                          child: Icon(
+                                            CupertinoIcons.checkmark_alt,
+                                            color: thumbIconColor,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         );
       },
@@ -230,15 +644,60 @@ class _TempoSlideActionBarState extends State<TempoSlideActionBar>
   }
 }
 
-/// Focused Pocket Personal Trainer view rendered while a workout session is live.
-///
-/// Navigation hierarchy:
-/// - Top-left: Back (opens calm Exit / Pause / Overview sheet with slide-to-cancel).
-/// - Top-center: Session state ("In progress" / "Paused" / "Rest break") + live clock.
-/// - Top-right: Sound cues toggle + Exercise Queue sheet button (never kicks you out).
-/// - Progress strip: Tappable segments to inspect or jump between exercises.
-/// - Active exercise header: Previous (<) and Next (>) arrows flanking the exercise name.
-/// - Bottom thumb-zone: Pause/Resume on left + primary Done / Complete Workout on right.
+class _ShimmerSlideLabel extends StatelessWidget {
+  final String text;
+  final Color color;
+  final Color shimmerColor;
+  final double shimmerProgress;
+
+  const _ShimmerSlideLabel({
+    required this.text,
+    required this.color,
+    required this.shimmerColor,
+    required this.shimmerProgress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textWidget = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: color,
+        fontSize: 14.5,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.15,
+      ),
+    );
+
+    if (shimmerProgress < 0) return textWidget;
+
+    final sweep = shimmerProgress * 2.4 - 0.7;
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          color.withValues(alpha: 0.72),
+          Color.lerp(color, shimmerColor, 0.35)!,
+          color.withValues(alpha: 0.72),
+        ],
+        stops: [
+          (sweep - 0.24).clamp(0.0, 1.0),
+          sweep.clamp(0.0, 1.0),
+          (sweep + 0.24).clamp(0.0, 1.0),
+        ],
+      ).createShader(bounds),
+      child: textWidget,
+    );
+  }
+}
+
+/// Focused, distraction-free active workout stage designed so the exercise demo,
+/// title, live countdown, 1-tap set logger, and Liquid Glass bottom controls
+/// remain straightforward and glanceable above the fold.
 class WorkoutGuidedStage extends StatelessWidget {
   final Workout workout;
   final List<Exercise> exercises;
@@ -265,6 +724,8 @@ class WorkoutGuidedStage extends StatelessWidget {
   final VoidCallback onAddRest15s;
   final VoidCallback onSkipRest;
   final void Function(int index, Exercise exercise) onQuickLogExercise;
+  final bool preferPoseGuide;
+  final VoidCallback? onToggleDemoMode;
 
   const WorkoutGuidedStage({
     super.key,
@@ -293,6 +754,8 @@ class WorkoutGuidedStage extends StatelessWidget {
     required this.onAddRest15s,
     required this.onSkipRest,
     required this.onQuickLogExercise,
+    this.preferPoseGuide = false,
+    this.onToggleDemoMode,
   });
 
   String _fmt(int sec) {
@@ -314,19 +777,17 @@ class WorkoutGuidedStage extends StatelessWidget {
     final allExercisesDone =
         verifiedIndices.length >= exercises.length && exercises.isNotEmpty;
 
-    final statusLabel = inRest
-        ? 'Rest break'
-        : (isRunning ? 'In progress' : 'Paused');
     final statusColor = inRest
         ? const Color(0xFF34C759)
         : (isRunning ? const Color(0xFF34C759) : c.accent);
+    final stateTag = inRest ? 'Rest' : (isRunning ? null : 'Paused');
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(18, topPad + 10, 18, bottomPad + 16),
+      padding: EdgeInsets.fromLTRB(18, topPad + 10, 18, bottomPad + 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Symmetric Top Bar: Back (left) | Floating Dynamic Capsule Pill (center) | Queue (right)
+          // 1. Calm 3-Part Top Bar: Back | Compact Clock & Progress Pill | Queue
           SizedBox(
             height: 44,
             child: Stack(
@@ -338,36 +799,18 @@ class WorkoutGuidedStage extends StatelessWidget {
                     size: 42,
                     tooltip: 'Session menu',
                     onPressed: onBackPressed,
-                    icon: Icon(
-                      CupertinoIcons.chevron_left,
-                      size: 20,
-                      color: c.textPrimary,
-                    ),
+                    icon: TempoBackChevron(color: c.textPrimary, size: 20),
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 52),
+                  padding: const EdgeInsets.symmetric(horizontal: 54),
                   child: Container(
-                    height: 40,
+                    height: 38,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       color: c.card,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: c.isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.05),
-                        width: 0.8,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: c.isDark ? 0.24 : 0.05,
-                          ),
-                          blurRadius: 12,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
+                      border: Border.all(color: c.cardBorder, width: 0.9),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
@@ -382,53 +825,49 @@ class WorkoutGuidedStage extends StatelessWidget {
                               shape: BoxShape.circle,
                             ),
                           ),
-                          const SizedBox(width: 7),
-                          Text(
-                            statusLabel,
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.15,
+                          const SizedBox(width: 8),
+                          if (stateTag != null) ...[
+                            Text(
+                              stateTag,
+                              style: TextStyle(
+                                color: c.textSecondary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 13,
-                            margin: const EdgeInsets.symmetric(horizontal: 9),
-                            color: c.divider,
-                          ),
+                            Container(
+                              width: 1,
+                              height: 12,
+                              margin: const EdgeInsets.symmetric(horizontal: 9),
+                              color: c.divider,
+                            ),
+                          ],
                           Text(
                             _fmt(sessionElapsedSeconds),
                             style: TextStyle(
                               color: c.textPrimary,
-                              fontSize: 13,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 7),
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.searchBg,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              '${verifiedIndices.length}/${exercises.length}',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
+                            width: 1,
+                            height: 12,
+                            margin: const EdgeInsets.symmetric(horizontal: 9),
+                            color: c.divider,
+                          ),
+                          Text(
+                            '${verifiedIndices.length} / ${exercises.length}',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -452,9 +891,9 @@ class WorkoutGuidedStage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
-          // 2. Interactive Segmented Progress Bar (tap any segment to jump)
+          // 2. Interactive Segmented Progress Strip
           if (exercises.isNotEmpty)
             Row(
               children: List.generate(exercises.length, (i) {
@@ -469,13 +908,13 @@ class WorkoutGuidedStage extends StatelessWidget {
                     },
                     child: Padding(
                       padding: EdgeInsets.only(
-                        top: 4,
-                        bottom: 4,
+                        top: 6,
+                        bottom: 6,
                         right: i == exercises.length - 1 ? 0 : 5,
                       ),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 220),
-                        height: isCurrent ? 6 : 4.5,
+                        height: isCurrent ? 5.5 : 4,
                         decoration: BoxDecoration(
                           color: isDone
                               ? const Color(0xFF34C759)
@@ -490,12 +929,12 @@ class WorkoutGuidedStage extends StatelessWidget {
                 );
               }),
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
 
           // 3. Main Coaching Stage (Rest Break vs. Active Exercise)
           Expanded(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
+              duration: const Duration(milliseconds: 240),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: inRest
@@ -526,6 +965,9 @@ class WorkoutGuidedStage extends StatelessWidget {
     required bool allExercisesDone,
   }) {
     final videoPath = exercise != null ? resolveVideoAsset(exercise) : null;
+    final guideEntry = exercise?.guideEntry;
+    final showPoseGuide =
+        guideEntry != null && (videoPath == null || preferPoseGuide);
     final isFocusedDone = verifiedIndices.contains(safeIndex);
     final hasPrev = safeIndex > 0;
     final hasNext = safeIndex < exercises.length - 1;
@@ -534,193 +976,279 @@ class WorkoutGuidedStage extends StatelessWidget {
             .clamp(0.0, 1.0)
         : 0.0;
     final loggedChip = loggedSetChips[safeIndex];
+    final exerciseSubtitle = guideEntry != null
+        ? '${guideEntry.primaryMuscle} · ${guideEntry.equipment}'
+        : (exercise != null ? 'Target ${_fmt(exercise.duration)}' : '');
 
     return Column(
       key: ValueKey('active_${safeIndex}_${exercise?.name ?? "done"}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Looping Exercise Demo Video
-                if (videoPath != null && exercise != null && !allExercisesDone)
-                  TempoLiquidVideoPlayer(
-                    assetPath: videoPath,
-                    exerciseName: exercise.name,
-                    autoPlay: true,
-                    initialLooping: true,
-                    borderRadius: 24,
-                  )
-                else
-                  AppleCard(
-                    borderRadius: 24,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 28,
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 60,
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: (allExercisesDone
-                                    ? const Color(0xFF34C759)
-                                    : c.accent)
-                                .withValues(alpha: 0.16),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            allExercisesDone
-                                ? CupertinoIcons.checkmark_seal_fill
-                                : CupertinoIcons.flame_fill,
-                            color: allExercisesDone
-                                ? const Color(0xFF34C759)
-                                : c.accent,
-                            size: 30,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          allExercisesDone
-                              ? 'Every exercise completed'
-                              : workout.title,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 16),
-
-                // Exercise Switcher Row: Previous (<) | Exercise Name & Step | Next (>)
-                if (exercise != null && !allExercisesDone) ...[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final mediaHeight = (constraints.maxHeight * 0.44).clamp(
+                168.0,
+                252.0,
+              );
+              return SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _ExerciseNavButton(
-                        icon: CupertinoIcons.chevron_left,
-                        enabled: hasPrev,
-                        tooltip: 'Previous exercise',
-                        onTap: hasPrev
-                            ? () {
-                                HapticFeedback.selectionClick();
-                                onSelectExercise(safeIndex - 1);
-                              }
-                            : null,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
+                      // A. Exercise Demo Stage (responsive height, integrated mode toggle)
+                      if (showPoseGuide &&
+                          exercise != null &&
+                          !allExercisesDone)
+                        WorkoutGuidePosePlayer(
+                          entry: guideEntry,
+                          height: mediaHeight,
+                          borderRadius: 24,
+                          showMetaPills: false,
+                          secondaryActionLabel:
+                              (videoPath != null && onToggleDemoMode != null)
+                                  ? 'Video'
+                                  : null,
+                          secondaryActionIcon:
+                              (videoPath != null && onToggleDemoMode != null)
+                                  ? Icons.videocam_rounded
+                                  : null,
+                          onSecondaryAction:
+                              (videoPath != null && onToggleDemoMode != null)
+                                  ? onToggleDemoMode
+                                  : null,
+                        )
+                      else if (videoPath != null &&
+                          exercise != null &&
+                          !allExercisesDone)
+                        Stack(
                           children: [
-                            if (isFocusedDone) ...[
+                            TempoLiquidVideoPlayer(
+                              assetPath: videoPath,
+                              exerciseName: exercise.name,
+                              autoPlay: true,
+                              initialLooping: true,
+                              borderRadius: 24,
+                            ),
+                            if (guideEntry != null && onToggleDemoMode != null)
+                              Positioned(
+                                top: 10,
+                                right: 10,
+                                child: GestureDetector(
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    onToggleDemoMode!();
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.52),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.16),
+                                      ),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.accessibility_new_rounded,
+                                          size: 14,
+                                          color: Colors.white,
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'Pose',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        )
+                      else
+                        AppleCard(
+                          borderRadius: 24,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 28,
+                          ),
+                          child: Column(
+                            children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
+                                width: 58,
+                                height: 58,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF34C759).withValues(
-                                    alpha: c.isDark ? 0.20 : 0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
+                                  color: (allExercisesDone
+                                          ? const Color(0xFF34C759)
+                                          : c.accent)
+                                      .withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
                                 ),
-                                child: const Text(
-                                  'COMPLETED',
-                                  style: TextStyle(
-                                    color: Color(0xFF34C759),
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.6,
-                                  ),
+                                child: Icon(
+                                  allExercisesDone
+                                      ? CupertinoIcons.checkmark_seal_fill
+                                      : CupertinoIcons.flame_fill,
+                                  color: allExercisesDone
+                                      ? const Color(0xFF34C759)
+                                      : c.accent,
+                                  size: 28,
                                 ),
                               ),
-                              const SizedBox(height: 6),
+                              const SizedBox(height: 12),
+                              Text(
+                                allExercisesDone
+                                    ? 'All exercises complete'
+                                    : workout.title,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
                             ],
-                            Text(
-                              exercise.name,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontSize: 21,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.4,
-                                height: 1.15,
+                          ),
+                        ),
+
+                      // B. Straightforward Exercise Title + Open Hero Countdown + 1-Tap Set Logger
+                      if (exercise != null && !allExercisesDone) ...[
+                        const SizedBox(height: 14),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            _ExerciseNavButton(
+                              icon: CupertinoIcons.chevron_left,
+                              enabled: hasPrev,
+                              tooltip: 'Previous exercise',
+                              onTap: hasPrev
+                                  ? () {
+                                      HapticFeedback.selectionClick();
+                                      onSelectExercise(safeIndex - 1);
+                                    }
+                                  : null,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  Text(
+                                    exercise.name,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.45,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  if (isFocusedDone)
+                                    const Text(
+                                      'Completed',
+                                      style: TextStyle(
+                                        color: Color(0xFF34C759),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    )
+                                  else if (exerciseSubtitle.isNotEmpty)
+                                    Text(
+                                      exerciseSubtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                ],
                               ),
+                            ),
+                            const SizedBox(width: 6),
+                            _ExerciseNavButton(
+                              icon: CupertinoIcons.chevron_right,
+                              enabled: hasNext,
+                              tooltip: 'Next exercise',
+                              onTap: hasNext
+                                  ? () {
+                                      HapticFeedback.selectionClick();
+                                      onSelectExercise(safeIndex + 1);
+                                    }
+                                  : null,
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      _ExerciseNavButton(
-                        icon: CupertinoIcons.chevron_right,
-                        enabled: hasNext,
-                        tooltip: 'Next exercise',
-                        onTap: hasNext
-                            ? () {
-                                HapticFeedback.selectionClick();
-                                onSelectExercise(safeIndex + 1);
-                              }
-                            : null,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
 
-                  // Clean Centered Countdown Card + Tactile Full-Width Log Sets Bar
-                  AppleCard(
-                    borderRadius: 24,
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-                    child: Column(
-                      children: [
-                        Text(
-                          isRunning ? 'TIME REMAINING' : 'PAUSED',
-                          style: TextStyle(
-                            color: isRunning ? c.textTertiary : c.accent,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.8,
+                        // Open, clutter-free tabular countdown
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Column(
+                            children: [
+                              Text(
+                                _fmt(exerciseRemainingSeconds),
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 56,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -1.8,
+                                  height: 1.02,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                isRunning ? 'TIME REMAINING' : 'PAUSED',
+                                style: TextStyle(
+                                  color: isRunning ? c.textTertiary : c.accent,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.9,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _fmt(exerciseRemainingSeconds),
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 50,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -1.4,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: progress,
-                            minHeight: 7,
-                            backgroundColor: c.accent
-                                .withValues(alpha: c.isDark ? 0.18 : 0.12),
-                            valueColor: AlwaysStoppedAnimation<Color>(c.accent),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
+
+                        // Streamlined 1-tap Set Logger bar (48dp touch target)
                         GestureDetector(
+                          behavior: HitTestBehavior.opaque,
                           onTap: () => onQuickLogExercise(safeIndex, exercise),
                           child: Container(
-                            height: 46,
+                            height: 48,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             decoration: BoxDecoration(
-                              color: c.searchBg,
+                              color: c.card,
                               borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: loggedChip != null
+                                    ? const Color(0xFF34C759)
+                                        .withValues(alpha: 0.35)
+                                    : c.cardBorder,
+                              ),
                             ),
                             child: Row(
                               children: [
@@ -730,7 +1258,7 @@ class WorkoutGuidedStage extends StatelessWidget {
                                   decoration: BoxDecoration(
                                     color: loggedChip != null
                                         ? const Color(0xFF34C759)
-                                        : c.accent,
+                                        : c.searchBg,
                                     shape: BoxShape.circle,
                                   ),
                                   child: Icon(
@@ -738,20 +1266,20 @@ class WorkoutGuidedStage extends StatelessWidget {
                                         ? CupertinoIcons.checkmark_alt
                                         : Icons.fitness_center_rounded,
                                     size: 14,
-                                    color: Colors.white,
+                                    color: loggedChip != null
+                                        ? Colors.white
+                                        : c.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(width: 11),
                                 Expanded(
                                   child: Text(
-                                    loggedChip != null
-                                        ? 'Logged  $loggedChip'
-                                        : 'Log sets & weight',
+                                    loggedChip ?? 'Log sets & weight',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: c.textPrimary,
-                                      fontSize: 14,
+                                      fontSize: 14.5,
                                       fontWeight: FontWeight.w600,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
@@ -769,16 +1297,16 @@ class WorkoutGuidedStage extends StatelessWidget {
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                ],
-              ],
-            ),
+                ),
+              );
+            },
           ),
         ),
         const SizedBox(height: 14),
 
-        // Clean 1-Handed Bottom Controls: Pause / Resume + Done / Complete Workout
+        // 4. Unified Liquid Glass Bottom Controls (Pause/Resume + Glass Mark Done)
         Row(
           children: [
             Expanded(
@@ -787,6 +1315,7 @@ class WorkoutGuidedStage extends StatelessWidget {
                 primary: false,
                 height: 54,
                 borderRadius: 999,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
                 onPressed: onTogglePause,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -798,13 +1327,17 @@ class WorkoutGuidedStage extends StatelessWidget {
                       size: 17,
                       color: c.textPrimary,
                     ),
-                    const SizedBox(width: 7),
-                    Text(
-                      isRunning ? 'Pause' : 'Resume',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        isRunning ? 'Pause' : 'Resume',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -815,8 +1348,10 @@ class WorkoutGuidedStage extends StatelessWidget {
             Expanded(
               flex: 3,
               child: allExercisesDone
-                  ? TempoBouncyButton(
+                  ? TempoLiquidButton(
+                      primary: true,
                       height: 54,
+                      borderRadius: 999,
                       onPressed: isSaving ? null : onCompleteWorkout,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -917,31 +1452,32 @@ class WorkoutGuidedStage extends StatelessWidget {
                 // Calm Rest Countdown Card
                 AppleCard(
                   borderRadius: 26,
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
                   child: Column(
                     children: [
                       Text(
-                        'Catch your breath',
+                        'REST BREAK',
                         style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
+                          color: c.textTertiary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
                         ),
                       ),
                       const SizedBox(height: 16),
                       SizedBox(
-                        width: 152,
-                        height: 152,
+                        width: 146,
+                        height: 146,
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
                             SizedBox.expand(
                               child: CircularProgressIndicator(
                                 value: restProgress,
-                                strokeWidth: 10,
+                                strokeWidth: 9,
                                 strokeCap: StrokeCap.round,
                                 backgroundColor: restGreen.withValues(
-                                  alpha: c.isDark ? 0.18 : 0.13,
+                                  alpha: c.isDark ? 0.18 : 0.12,
                                 ),
                                 valueColor: const AlwaysStoppedAnimation<Color>(
                                   restGreen,
@@ -954,7 +1490,7 @@ class WorkoutGuidedStage extends StatelessWidget {
                                 color: c.textPrimary,
                                 fontSize: 40,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: -1.0,
+                                letterSpacing: -1.2,
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],
@@ -979,6 +1515,9 @@ class WorkoutGuidedStage extends StatelessWidget {
                                 color: c.textPrimary,
                                 fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
@@ -1007,13 +1546,13 @@ class WorkoutGuidedStage extends StatelessWidget {
                                     color:
                                         loggedSetChips[lastCompletedIndex!] !=
                                                 null
-                                            ? const Color(0xFF34C759)
+                                            ? restGreen
                                             : c.accent,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
                                     loggedSetChips[lastCompletedIndex!] ??
-                                        'Log weight & reps',
+                                        'Log set',
                                     style: TextStyle(
                                       color: c.textPrimary,
                                       fontSize: 13.5,
@@ -1032,63 +1571,72 @@ class WorkoutGuidedStage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
-                // Up Next Preview Card (tappable to open queue)
+                // Concise Up Next Preview Card (tappable to open queue)
                 if (nextExercise != null)
-                  GestureDetector(
+                  AppleCard(
+                    borderRadius: 22,
+                    padding: const EdgeInsets.all(14),
                     onTap: onOpenQueueSheet,
-                    child: AppleCard(
-                      borderRadius: 22,
-                      padding: const EdgeInsets.all(18),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'UP NEXT',
-                                  style: TextStyle(
-                                    color: c.accent,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.7,
-                                  ),
-                                ),
-                                const SizedBox(height: 5),
-                                Text(
-                                  nextExercise.name,
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 17.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                if (nextExercise.description.isNotEmpty) ...[
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    nextExercise.description,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
+                    child: Row(
+                      children: [
+                        if (nextExercise.guideEntry != null) ...[
+                          WorkoutGuideThumbnail(
+                            entry: nextExercise.guideEntry!,
+                            size: 48,
+                            borderRadius: 14,
                           ),
-                          const SizedBox(width: 10),
-                          Icon(
-                            CupertinoIcons.chevron_right,
-                            size: 16,
-                            color: c.textTertiary,
-                          ),
+                          const SizedBox(width: 12),
                         ],
-                      ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'UP NEXT',
+                                style: TextStyle(
+                                  color: c.textTertiary,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                nextExercise.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.25,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                nextExercise.guideEntry != null
+                                    ? '${nextExercise.guideEntry!.primaryMuscle} · ${_fmt(nextExercise.duration)}'
+                                    : _fmt(nextExercise.duration),
+                                style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 12.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          CupertinoIcons.chevron_right,
+                          size: 16,
+                          color: c.textTertiary,
+                        ),
+                      ],
                     ),
                   ),
               ],
@@ -1097,7 +1645,7 @@ class WorkoutGuidedStage extends StatelessWidget {
         ),
         const SizedBox(height: 14),
 
-        // Tactile Slide to Skip Rest
+        // Upgraded Spring-Physics Slide to Skip Rest
         TempoSlideActionBar(
           label: 'Slide to skip rest',
           icon: CupertinoIcons.forward_fill,
@@ -1129,27 +1677,29 @@ class _ExerciseNavButton extends StatelessWidget {
     return Tooltip(
       message: tooltip,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 180),
-          opacity: enabled ? 1.0 : 0.30,
-          child: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: c.searchBg,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: c.isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.05),
-                width: 0.8,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: AnimatedOpacity(
+              duration: const Duration(milliseconds: 180),
+              opacity: enabled ? 1.0 : 0.28,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: c.searchBg,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: c.cardBorder, width: 0.8),
+                ),
+                child: Icon(
+                  icon,
+                  size: 17,
+                  color: c.textPrimary,
+                ),
               ),
-            ),
-            child: Icon(
-              icon,
-              size: 18,
-              color: c.textPrimary,
             ),
           ),
         ),
@@ -1158,9 +1708,11 @@ class _ExerciseNavButton extends StatelessWidget {
   }
 }
 
-/// Impeller-safe liquid-filling CTA pill that fills continuously at 120Hz from
-/// left to right over the exercise's remaining duration (zero 1-second stutter),
-/// freezing cleanly on Pause and playing a spring pop + glossy sheen sweep at 100%.
+/// Impeller-safe optical Liquid Glass CTA pill that fills continuously at 120Hz
+/// from left to right over the exercise's remaining duration, using dual-layer
+/// wave-clipped contrast labels (dark ink on unfilled Light glass, crisp white
+/// over the Tempo Orange liquid wave) + specular `LiquidGlassRimPainter` +
+/// volume-preserving droplet press physics.
 class _LiquidFillMarkDoneButton extends StatefulWidget {
   final String exerciseKey;
   final int remainingSeconds;
@@ -1232,7 +1784,6 @@ class _LiquidFillMarkDoneButtonState extends State<_LiquidFillMarkDoneButton>
       return;
     }
 
-    // Re-sync gently only if drift exceeds 1.2 seconds (e.g. app backgrounded)
     final expectedProgress = _discreteProgress;
     final driftSeconds =
         ((_fillController.value - expectedProgress).abs()) * widget.totalSeconds;
@@ -1316,106 +1867,140 @@ class _LiquidFillMarkDoneButtonState extends State<_LiquidFillMarkDoneButton>
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final accent = widget.accentColor;
-    // Solid neutral base (matches solid buttons across Tempo, zero cheap pale tint)
-    final solidBase =
-        c.isDark ? const Color(0xFF26262C) : const Color(0xFF1F2024);
+    final appearance = TempoAppearanceService.instance.value;
+    final reduced =
+        appearance.reduceAnimation || MediaQuery.disableAnimationsOf(context);
+    final speed = TempoAnimationSpeedService.instance;
+    final pressDur = reduced
+        ? Duration.zero
+        : speed.scale(const Duration(milliseconds: 95));
+    final releaseDur = reduced
+        ? Duration.zero
+        : speed.scale(const Duration(milliseconds: 340));
+    final solidFill = Color.lerp(accent, Colors.black, _pressed ? 0.08 : 0.0)!;
+    final trackColor =
+        Color.lerp(c.searchBg, c.textPrimary, _pressed ? 0.04 : 0.0)!;
 
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
       onTap: widget.onPressed,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([
-          _fillController,
-          _unlockController,
-        ]),
-        builder: (context, _) {
-          final fill = _fillController.value.clamp(0.0, 1.0);
-          // Smooth, continuous gentle wave motion tied directly to elapsed seconds
-          final elapsedSeconds = fill * math.max(1, widget.totalSeconds);
-          final wavePhase = elapsedSeconds * math.pi * 1.15;
-          final u = _unlockController.value;
-          final unlockPop = u > 0 && u < 1
-              ? 1.0 + math.sin(u * math.pi) * 0.055 * (1.0 - u * 0.35)
-              : 1.0;
-          final tapScale = _pressed ? 0.96 : 1.0;
-          final scale = unlockPop * tapScale;
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0.0, end: _pressed ? 1.0 : 0.0),
+        duration: _pressed ? pressDur : releaseDur,
+        curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
+        builder: (context, pressT, _) {
+          return AnimatedBuilder(
+            animation: Listenable.merge([
+              _fillController,
+              _unlockController,
+            ]),
+            builder: (context, _) {
+              final fill = _fillController.value.clamp(0.0, 1.0);
+              final elapsedSeconds = fill * math.max(1, widget.totalSeconds);
+              final wavePhase = reduced ? 0.0 : elapsedSeconds * math.pi * 1.15;
+              final u = reduced ? 0.0 : _unlockController.value;
+              final unlockPop = u > 0 && u < 1
+                  ? 1.0 + math.sin(u * math.pi) * 0.045 * (1.0 - u * 0.35)
+                  : 1.0;
 
-          return Transform.scale(
-            scale: scale,
-            child: Container(
-              height: 54,
-              decoration: BoxDecoration(
-                color: solidBase,
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: [
-                  BoxShadow(
-                    color: (widget.isReady ? accent : Colors.black).withValues(
-                      alpha: widget.isReady
-                          ? (0.28 +
-                              (u > 0 && u < 1
-                                  ? math.sin(u * math.pi) * 0.22
-                                  : 0.0))
-                          : (c.isDark ? 0.28 : 0.12),
+              final scale = (1.0 - 0.045 * pressT) * unlockPop;
+
+              final waveClipper = _LiquidFillWaveClipper(
+                progress: fill,
+                wavePhase: wavePhase,
+                isFull: widget.isReady && fill >= 0.995,
+                flatEdge: reduced,
+              );
+
+              return Transform.scale(
+                scale: scale,
+                child: Container(
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: trackColor,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: (widget.isReady && fill >= 0.995)
+                          ? solidFill
+                          : c.cardBorder,
+                      width: 0.9,
                     ),
-                    blurRadius: 14,
-                    offset: const Offset(0, 5),
+                    boxShadow: (!c.isDark && (widget.isReady || fill > 0.45))
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: _pressed ? 0.05 : 0.09,
+                              ),
+                              blurRadius: _pressed ? 8 : 14,
+                              spreadRadius: -3,
+                              offset: Offset(0, _pressed ? 2 : 5),
+                            ),
+                          ]
+                        : null,
                   ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(999),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // 1. Solid left-to-right liquid Tempo Orange fill wave
-                    if (fill > 0.002)
-                      ClipPath(
-                        clipper: _LiquidFillWaveClipper(
-                          progress: fill,
-                          wavePhase: wavePhase,
-                          isFull: widget.isReady && fill >= 0.995,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // 1. Base label on solid unfilled track
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: _buildLabel(color: c.textPrimary),
+                          ),
                         ),
-                        child: ColoredBox(color: accent),
-                      ),
 
-                    // 2. Crisp pure-white label (always sharp over both solid charcoal & solid orange)
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: _buildLabel(color: Colors.white),
-                      ),
-                    ),
-
-                    // 3. Unlock celebration glossy sheen sweep when reaching 100%
-                    if (u > 0 && u < 1)
-                      IgnorePointer(
-                        child: LayoutBuilder(
-                          builder: (ctx, box) {
-                            final sweepX = (u * 2.2 - 0.6) * box.maxWidth;
-                            return Transform.translate(
-                              offset: Offset(sweepX, 0),
-                              child: Container(
-                                width: box.maxWidth * 0.42,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.0),
-                                      Colors.white.withValues(alpha: 0.42),
-                                      Colors.white.withValues(alpha: 0.0),
-                                    ],
+                        // 2. Solid Tempo Orange animated fill wave + pure-white label
+                        if (fill > 0.002)
+                          ClipPath(
+                            clipper: waveClipper,
+                            child: ColoredBox(
+                              color: solidFill,
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
                                   ),
+                                  child: _buildLabel(color: Colors.white),
                                 ),
                               ),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
+                            ),
+                          ),
+
+                        // 3. Unlock celebration subtle highlight sweep when reaching 100%
+                        if (u > 0 && u < 1)
+                          IgnorePointer(
+                            child: LayoutBuilder(
+                              builder: (ctx, box) {
+                                final sweepX = (u * 2.2 - 0.6) * box.maxWidth;
+                                return Transform.translate(
+                                  offset: Offset(sweepX, 0),
+                                  child: Container(
+                                    width: box.maxWidth * 0.42,
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          Colors.white.withValues(alpha: 0.0),
+                                          Colors.white.withValues(alpha: 0.34),
+                                          Colors.white.withValues(alpha: 0.0),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           );
         },
       ),
@@ -1427,11 +2012,13 @@ class _LiquidFillWaveClipper extends CustomClipper<Path> {
   final double progress;
   final double wavePhase;
   final bool isFull;
+  final bool flatEdge;
 
   const _LiquidFillWaveClipper({
     required this.progress,
     required this.wavePhase,
     required this.isFull,
+    this.flatEdge = false,
   });
 
   @override
@@ -1441,9 +2028,12 @@ class _LiquidFillWaveClipper extends CustomClipper<Path> {
     }
 
     final baseX = (size.width * progress).clamp(0.0, size.width);
-    // Smooth wave amplitude that tapers softly to zero near 0% and 100%
+    if (flatEdge) {
+      return Path()..addRect(Rect.fromLTWH(0, 0, baseX, size.height));
+    }
+
     final edgeDamp = math.sin(progress.clamp(0.0, 1.0) * math.pi);
-    final amp = (5.5 * edgeDamp).clamp(0.0, 6.0);
+    final amp = (5.0 * edgeDamp).clamp(0.0, 5.5);
 
     final path = Path()..moveTo(0, 0);
     path.lineTo(baseX, 0);
@@ -1466,5 +2056,6 @@ class _LiquidFillWaveClipper extends CustomClipper<Path> {
   bool shouldReclip(covariant _LiquidFillWaveClipper oldClipper) =>
       oldClipper.progress != progress ||
       oldClipper.wavePhase != wavePhase ||
-      oldClipper.isFull != isFull;
+      oldClipper.isFull != isFull ||
+      oldClipper.flatEdge != flatEdge;
 }

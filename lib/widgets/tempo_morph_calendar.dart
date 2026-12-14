@@ -382,20 +382,14 @@ class _TempoMorphCalendarRoute extends PopupRoute<DateTime> {
               : innerContent,
         );
 
-        final clippedCard = TempoTouchLightEffect(
-          borderRadius: curRadius,
-          emitLight: false,
-          receiveScatter: isSettled,
-          scatterGain: 1.08,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(curRadius),
-            child: useLiveBlur
-                ? BackdropFilter(
-                    filter: _glassBlurFilter,
-                    child: glassBody,
-                  )
-                : glassBody,
-          ),
+        final clippedCard = ClipRRect(
+          borderRadius: BorderRadius.circular(curRadius),
+          child: useLiveBlur
+              ? BackdropFilter(
+                  filter: _glassBlurFilter,
+                  child: glassBody,
+                )
+              : glassBody,
         );
 
         return IgnorePointer(
@@ -572,58 +566,54 @@ class _TempoMorphCalendarBodyState extends State<_TempoMorphCalendarBody> {
                       HapticFeedback.selectionClick();
                       setState(() => _pickingMonthYear = !_pickingMonthYear);
                     },
-                    child: TempoTouchLightEffect(
-                      borderRadius: 999,
-                      intensity: 0.9,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.black.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
                           color: c.isDark
-                              ? Colors.white.withValues(alpha: 0.08)
+                              ? Colors.white.withValues(alpha: 0.10)
                               : Colors.black.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: c.isDark
-                                ? Colors.white.withValues(alpha: 0.10)
-                                : Colors.black.withValues(alpha: 0.05),
-                            width: 0.7,
+                          width: 0.7,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _pickingMonthYear
+                                  ? '${_visibleMonth.year}'
+                                  : DateFormat('MMMM yyyy')
+                                      .format(_visibleMonth),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _pickingMonthYear
-                                    ? '${_visibleMonth.year}'
-                                    : DateFormat('MMMM yyyy')
-                                        .format(_visibleMonth),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textPrimary,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
+                          const SizedBox(width: 5),
+                          AnimatedRotation(
+                            turns: _pickingMonthYear ? 0.5 : 0.0,
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            child: Icon(
+                              CupertinoIcons.chevron_down,
+                              size: 13,
+                              color: accent,
                             ),
-                            const SizedBox(width: 5),
-                            AnimatedRotation(
-                              turns: _pickingMonthYear ? 0.5 : 0.0,
-                              duration: const Duration(milliseconds: 220),
-                              curve: Curves.easeOutCubic,
-                              child: Icon(
-                                CupertinoIcons.chevron_down,
-                                size: 13,
-                                color: accent,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -634,25 +624,21 @@ class _TempoMorphCalendarBodyState extends State<_TempoMorphCalendarBody> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _jumpToToday,
-                  child: TempoTouchLightEffect(
-                    borderRadius: 999,
-                    intensity: 0.9,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: c.isDark ? 0.22 : 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'Today',
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: c.isDark ? 0.22 : 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'Today',
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -815,62 +801,55 @@ class _TempoMorphCalendarBodyState extends State<_TempoMorphCalendarBody> {
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
-                                TempoTouchLightEffect(
-                                  borderRadius: 999,
-                                  enabled: !disabled,
-                                  isAccentSurface: isSelected,
-                                  intensity: 0.9,
-                                  receiveScatter: false,
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 160),
-                                    curve: Curves.easeOutCubic,
-                                    width: 36,
-                                    height: 36,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: isSelected
-                                          ? accent
-                                          : Colors.transparent,
-                                      border: !isSelected && isToday
-                                          ? Border.all(
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  curve: Curves.easeOutCubic,
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: isSelected
+                                        ? accent
+                                        : Colors.transparent,
+                                    border: !isSelected && isToday
+                                        ? Border.all(
+                                            color: accent.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            width: 1.3,
+                                          )
+                                        : null,
+                                    boxShadow: isSelected
+                                        ? [
+                                            BoxShadow(
                                               color: accent.withValues(
-                                                alpha: 0.72,
+                                                alpha: 0.34,
                                               ),
-                                              width: 1.3,
-                                            )
-                                          : null,
-                                      boxShadow: isSelected
-                                          ? [
-                                              BoxShadow(
-                                                color: accent.withValues(
-                                                  alpha: 0.34,
-                                                ),
-                                                blurRadius: 10,
-                                                offset: const Offset(0, 3),
-                                              ),
-                                            ]
-                                          : null,
-                                    ),
-                                    child: Text(
-                                      '$dayNum',
-                                      style: TextStyle(
-                                        color: isSelected
-                                            ? Colors.white
-                                            : (disabled
-                                                ? c.textTertiary
-                                                    .withValues(alpha: 0.32)
-                                                : (isToday
-                                                    ? accent
-                                                    : c.textPrimary)),
-                                        fontSize: 14.5,
-                                        fontWeight: isSelected || isToday
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
+                                              blurRadius: 10,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Text(
+                                    '$dayNum',
+                                    style: TextStyle(
+                                      color: isSelected
+                                          ? Colors.white
+                                          : (disabled
+                                              ? c.textTertiary
+                                                  .withValues(alpha: 0.32)
+                                              : (isToday
+                                                  ? accent
+                                                  : c.textPrimary)),
+                                      fontSize: 14.5,
+                                      fontWeight: isSelected || isToday
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -937,41 +916,35 @@ class _TempoMorphCalendarBodyState extends State<_TempoMorphCalendarBody> {
                     _pickingMonthYear = false;
                   });
                 },
-          child: TempoTouchLightEffect(
-            borderRadius: 16,
-            enabled: !disabled,
-            isAccentSurface: isSelected,
-            intensity: 0.92,
-            child: CustomPaint(
-              foregroundPainter: LiquidGlassRimPainter(
-                borderRadius: 16,
-                isDark: c.isDark,
-                intensity: isSelected ? 1.1 : 0.65,
-                strokeWidth: 0.9,
-                showTopMeniscus: false,
-                tintColor: isSelected ? accent : null,
+          child: CustomPaint(
+            foregroundPainter: LiquidGlassRimPainter(
+              borderRadius: 16,
+              isDark: c.isDark,
+              intensity: isSelected ? 1.1 : 0.65,
+              strokeWidth: 0.9,
+              showTopMeniscus: false,
+              tintColor: isSelected ? accent : null,
+            ),
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? accent
+                    : (c.isDark
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : Colors.black.withValues(alpha: 0.04)),
+                borderRadius: BorderRadius.circular(16),
               ),
-              child: Container(
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
+              child: Text(
+                label,
+                style: TextStyle(
                   color: isSelected
-                      ? accent
-                      : (c.isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : Colors.black.withValues(alpha: 0.04)),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: isSelected
-                        ? Colors.white
-                        : (disabled
-                            ? c.textTertiary.withValues(alpha: 0.35)
-                            : c.textPrimary),
-                    fontSize: 15,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                  ),
+                      ? Colors.white
+                      : (disabled
+                          ? c.textTertiary.withValues(alpha: 0.35)
+                          : c.textPrimary),
+                  fontSize: 15,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                 ),
               ),
             ),

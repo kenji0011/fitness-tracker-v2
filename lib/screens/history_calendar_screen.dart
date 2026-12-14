@@ -517,12 +517,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                               2,
                             );
                           },
-                    child: TempoTouchLightEffect(
-                      borderRadius: 14,
-                      enabled: !isFuture,
-                      isAccentSurface: isSelected,
-                      intensity: 0.92,
-                      child: CustomPaint(
+                    child: CustomPaint(
                         foregroundPainter: LiquidGlassRimPainter(
                           borderRadius: 14,
                           isDark: c.isDark,
@@ -554,7 +549,6 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                             ),
                           ),
                         ),
-                      ),
                     ),
                   );
                 },
@@ -578,11 +572,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
         final isSelected = _selectedDate.year == year;
         return GestureDetector(
           onTap: () => _commitSelection(DateTime(year, 12, 31), 3),
-          child: TempoTouchLightEffect(
-            borderRadius: 16,
-            isAccentSurface: isSelected,
-            intensity: 0.92,
-            child: CustomPaint(
+          child: CustomPaint(
               foregroundPainter: LiquidGlassRimPainter(
                 borderRadius: 16,
                 isDark: c.isDark,
@@ -620,7 +610,6 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                   ],
                 ),
               ),
-            ),
           ),
         );
       },

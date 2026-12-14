@@ -35,6 +35,7 @@ Future<T?> showHyperOsDropdownMenu<T>({
   required List<HyperOsDropdownOption<T>> options,
   required T selectedValue,
   double width = 192,
+  bool alignLeft = false,
 }) {
   final box = rowKey.currentContext?.findRenderObject() as RenderBox?;
   final overlay =
@@ -55,6 +56,7 @@ Future<T?> showHyperOsDropdownMenu<T>({
       options: options,
       selectedValue: selectedValue,
       width: width,
+      alignLeft: alignLeft,
     ),
   );
 }
@@ -64,6 +66,7 @@ class _HyperOsDropdownRoute<T> extends PopupRoute<T> {
   final List<HyperOsDropdownOption<T>> options;
   final T selectedValue;
   final double width;
+  final bool alignLeft;
 
   /// Constant BackdropFilter sigma avoids Impeller blur kernel churn at 120Hz.
   static final ImageFilter _glassBlurFilter = ImageFilter.blur(
@@ -76,6 +79,7 @@ class _HyperOsDropdownRoute<T> extends PopupRoute<T> {
     required this.options,
     required this.selectedValue,
     required this.width,
+    this.alignLeft = false,
   });
 
   @override
@@ -122,17 +126,27 @@ class _HyperOsDropdownRoute<T> extends PopupRoute<T> {
     final pad = MediaQuery.paddingOf(context);
     final textScale = MediaQuery.textScalerOf(context).scale(15.5) / 15.5;
 
-    final rowHeight = (50.0 * textScale.clamp(1.0, 1.32)).ceilToDouble();
+    final rowHeight = (48.0 * textScale.clamp(1.0, 1.32)).ceilToDouble();
     const verticalPad = 12.0; // 6 top + 6 bottom
-    final targetHeight = verticalPad + options.length * rowHeight;
+    final rawHeight = verticalPad + options.length * rowHeight;
+    final maxMenuHeight = (screen.height * 0.48).clamp(200.0, 440.0);
+    final needsScroll = rawHeight > maxMenuHeight;
+    final targetHeight = math.min(rawHeight, maxMenuHeight);
     final targetWidth = width.clamp(164.0, screen.width - 32.0);
     const radius = 22.0;
 
-    // Anchor right-aligned inside the tapped preference card, unfolding downward
+    // Anchor left- or right-aligned to the tapped control, unfolding downward
     // by default (or flipping upward cleanly if close to the bottom edge).
-    final double rightInset = (screen.width - rowRect.right + 12.0)
-        .clamp(14.0, math.max(14.0, screen.width - targetWidth - 14.0))
-        .toDouble();
+    final double? leftInset = alignLeft
+        ? rowRect.left
+            .clamp(14.0, math.max(14.0, screen.width - targetWidth - 14.0))
+            .toDouble()
+        : null;
+    final double? rightInset = alignLeft
+        ? null
+        : (screen.width - rowRect.right)
+            .clamp(14.0, math.max(14.0, screen.width - targetWidth - 14.0))
+            .toDouble();
     final spaceBelow = screen.height - rowRect.top - pad.bottom - 18.0;
     final openUpward = spaceBelow < targetHeight &&
         (rowRect.bottom - pad.top - 18.0) > spaceBelow;
@@ -142,10 +156,27 @@ class _HyperOsDropdownRoute<T> extends PopupRoute<T> {
       anchorTop = (rowRect.bottom - targetHeight)
           .clamp(pad.top + 12.0, screen.height - targetHeight - pad.bottom - 14.0);
     } else {
-      // Align first menu row directly over the tapped preference row (matching HyperOS).
+      // Align first menu row directly over the tapped control (matching HyperOS).
       anchorTop = (rowRect.top + 4.0)
           .clamp(pad.top + 12.0, screen.height - targetHeight - pad.bottom - 14.0);
     }
+
+    final optionColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: options.map((opt) {
+        final isSelected = opt.value == selectedValue;
+        return _HyperOsDropdownRow(
+          label: opt.label,
+          height: rowHeight,
+          selected: isSelected,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            Navigator.of(context).pop<T>(opt.value);
+          },
+        );
+      }).toList(),
+    );
 
     final listContent = RepaintBoundary(
       child: SizedBox(
@@ -153,22 +184,12 @@ class _HyperOsDropdownRoute<T> extends PopupRoute<T> {
         height: targetHeight,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: options.map((opt) {
-              final isSelected = opt.value == selectedValue;
-              return _HyperOsDropdownRow(
-                label: opt.label,
-                height: rowHeight,
-                selected: isSelected,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(context).pop<T>(opt.value);
-                },
-              );
-            }).toList(),
-          ),
+          child: needsScroll
+              ? SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: optionColumn,
+                )
+              : optionColumn,
         ),
       ),
     );
@@ -274,10 +295,16 @@ class _HyperOsDropdownRoute<T> extends PopupRoute<T> {
             children: [
               Positioned(
                 top: curTop,
+                left: leftInset,
                 right: rightInset,
                 child: Transform(
-                  alignment:
-                      openUpward ? Alignment.bottomRight : Alignment.topRight,
+                  alignment: alignLeft
+                      ? (openUpward
+                          ? Alignment.bottomLeft
+                          : Alignment.topLeft)
+                      : (openUpward
+                          ? Alignment.bottomRight
+                          : Alignment.topRight),
                   transform: Matrix4.diagonal3Values(scaleX, scaleY, 1.0),
                   child: Material(
                     type: MaterialType.transparency,

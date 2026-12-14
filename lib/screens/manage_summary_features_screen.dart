@@ -1,6 +1,6 @@
+import 'package:flutter/cupertino.dart';
 import 'dart:convert';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -33,6 +33,12 @@ const List<SummaryFeatureItem> kAllSummaryFeatures = [
     title: 'Weight',
     icon: CupertinoIcons.gauge,
     color: Color(0xFF4CD964),
+  ),
+  SummaryFeatureItem(
+    id: 'nutrition',
+    title: 'Nutrition',
+    icon: Icons.eco_rounded,
+    color: Color(0xFFFF6A24),
   ),
   SummaryFeatureItem(
     id: 'bmi',

@@ -1,24 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
 import '../services/active_profile_provider.dart';
 import '../services/animation_speed_service.dart';
 import '../services/app_update_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/ask_tempo_sheet.dart';
 import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/tempo_startup_splash.dart';
 import '../widgets/tempo_update_sheet.dart';
 import 'health_dashboard.dart';
 import 'my_profile.dart';
+import 'nutrition_detail_screen.dart';
 import 'profile_switcher_screen.dart';
 import 'progress_tracking_screen.dart';
 import 'workout_screen.dart';
 
-/// Main Tempo navigation shell hosting the 4 core tabs:
-/// 0: Summary | 1: Workout | 2: Progress | 3: Profile
+/// Main Tempo navigation shell hosting the 5 core tabs:
+/// 0: Summary | 1: Workout | 2: Nutrition | 3: Progress | 4: Profile
 /// Tabs mount lazily on first visit for fast cold startup, then stay alive
-/// inside [IndexedStack] so scroll positions are preserved.
+/// inside animated tab panes so scroll positions are preserved.
 class TempoShellScreen extends StatefulWidget {
   const TempoShellScreen({super.key});
 
@@ -30,12 +31,10 @@ class _TempoShellScreenState extends State<TempoShellScreen> {
   int _currentIndex = 0;
   final Set<int> _mountedTabs = {0};
   String? _lastProfileId;
-  bool _navMinimized = false;
-  double _accumulatedScroll = 0.0;
-  ScrollDirection _lastUserDirection = ScrollDirection.idle;
+  int? _progressTabRequest;
+  int _progressTabNonce = 0;
+  final GlobalKey _askTempoButtonKey = GlobalKey();
 
-  static const double _minimizeThreshold = 48.0;
-  static const double _expandThreshold = 36.0;
   static bool _didRunStartupUpdateCheck = false;
 
   @override
@@ -65,99 +64,20 @@ class _TempoShellScreenState extends State<TempoShellScreen> {
     }
   }
 
-  void _onSelectTab(int index) {
-    if (_currentIndex == index && _mountedTabs.contains(index)) return;
+  void _onSelectTab(int index, {int? progressTab}) {
+    if (_currentIndex == index &&
+        _mountedTabs.contains(index) &&
+        progressTab == null) {
+      return;
+    }
     setState(() {
       _currentIndex = index;
       _mountedTabs.add(index);
-      _accumulatedScroll = 0.0;
-      _lastUserDirection = ScrollDirection.idle;
+      if (progressTab != null) {
+        _progressTabRequest = progressTab;
+        _progressTabNonce++;
+      }
     });
-  }
-
-  bool _handleScrollNotification(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
-
-    if (notification is UserScrollNotification) {
-      if (notification.direction != ScrollDirection.idle) {
-        _lastUserDirection = notification.direction;
-      }
-      return false;
-    }
-
-    if (notification is ScrollEndNotification) {
-      _accumulatedScroll = 0.0;
-      return false;
-    }
-
-    if (notification is ScrollUpdateNotification) {
-      final metrics = notification.metrics;
-      final delta = notification.scrollDelta ?? 0.0;
-      if (delta.abs() < 0.5) return false;
-
-      final isUserDragging = notification.dragDetails != null;
-
-      // Allow expanding when the user manually pulls down at the very top of a tab
-      if (isUserDragging && delta < 0 && metrics.pixels <= 16) {
-        if ((_accumulatedScroll > 0 && delta < 0)) {
-          _accumulatedScroll = 0.0;
-        }
-        _accumulatedScroll += delta;
-        if (_accumulatedScroll <= -_expandThreshold && _navMinimized) {
-          setState(() {
-            _navMinimized = false;
-            _accumulatedScroll = 0.0;
-          });
-        }
-        return false;
-      }
-
-      if (metrics.maxScrollExtent <= 0) return false;
-
-      // Ignore rubber-band overscroll & bounce-back frames at top/bottom edges
-      if (metrics.outOfRange) {
-        _accumulatedScroll = 0.0;
-        return false;
-      }
-
-      // Ignore ballistic bottom-bounce rebounds (negative delta without a user
-      // upward scroll gesture or while settling right at maxScrollExtent)
-      if (delta < 0 &&
-          !isUserDragging &&
-          (_lastUserDirection != ScrollDirection.forward ||
-              metrics.pixels >= metrics.maxScrollExtent - 8)) {
-        _accumulatedScroll = 0.0;
-        return false;
-      }
-
-      // Ignore top-bounce rebounds when scrolling down
-      if (delta > 0 &&
-          !isUserDragging &&
-          _lastUserDirection != ScrollDirection.reverse) {
-        _accumulatedScroll = 0.0;
-        return false;
-      }
-
-      // Reset accumulator on direction reversal (BitChord FloatingTabBar pattern)
-      if ((_accumulatedScroll > 0 && delta < 0) ||
-          (_accumulatedScroll < 0 && delta > 0)) {
-        _accumulatedScroll = 0.0;
-      }
-      _accumulatedScroll += delta;
-
-      if (_accumulatedScroll >= _minimizeThreshold && !_navMinimized) {
-        setState(() {
-          _navMinimized = true;
-          _accumulatedScroll = 0.0;
-        });
-      } else if (_accumulatedScroll <= -_expandThreshold && _navMinimized) {
-        setState(() {
-          _navMinimized = false;
-          _accumulatedScroll = 0.0;
-        });
-      }
-    }
-    return false;
   }
 
   double _swipeDeltaX = 0;
@@ -189,7 +109,7 @@ class _TempoShellScreenState extends State<TempoShellScreen> {
 
     if (velocity < -minVelocity || _swipeDeltaX < -minDistance) {
       // Swipe left -> next section
-      if (_currentIndex < 3) {
+      if (_currentIndex < 4) {
         _onSelectTab(_currentIndex + 1);
       }
     } else if (velocity > minVelocity || _swipeDeltaX > minDistance) {
@@ -225,60 +145,75 @@ class _TempoShellScreenState extends State<TempoShellScreen> {
         onHorizontalDragStart: _handleHorizontalDragStart,
         onHorizontalDragUpdate: _handleHorizontalDragUpdate,
         onHorizontalDragEnd: _handleHorizontalDragEnd,
-        child: NotificationListener<ScrollNotification>(
-          onNotification: _handleScrollNotification,
-          child: KeyedSubtree(
-            key: ValueKey('profile_shell_$activeProfileId'),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _AnimatedTabPane(
-                  active: _currentIndex == 0,
-                  mounted: _mountedTabs.contains(0),
-                  child: HealthDashboard(
-                    refreshVersion: dataVersion,
-                    onSwitchToWorkouts: () => _onSelectTab(1),
-                    onSwitchToProgress: () => _onSelectTab(2),
-                    onDoubleTapProfileSwitcher: () =>
-                        showProfileSwitcherSheet(context),
-                  ),
+        child: KeyedSubtree(
+          key: ValueKey('profile_shell_$activeProfileId'),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _AnimatedTabPane(
+                active: _currentIndex == 0,
+                mounted: _mountedTabs.contains(0),
+                child: HealthDashboard(
+                  refreshVersion: dataVersion,
+                  onSwitchToWorkouts: () => _onSelectTab(1),
+                  onSwitchToNutrition: () => _onSelectTab(2),
+                  onSwitchToProgress: () => _onSelectTab(3),
+                  onDoubleTapProfileSwitcher: () =>
+                      showProfileSwitcherSheet(context),
                 ),
-                _AnimatedTabPane(
-                  active: _currentIndex == 1,
-                  mounted: _mountedTabs.contains(1),
-                  child: WorkoutScreen(
-                    showChatbot: false,
-                    refreshVersion: dataVersion,
-                  ),
+              ),
+              _AnimatedTabPane(
+                active: _currentIndex == 1,
+                mounted: _mountedTabs.contains(1),
+                child: WorkoutScreen(
+                  showChatbot: false,
+                  refreshVersion: dataVersion,
                 ),
-                _AnimatedTabPane(
-                  active: _currentIndex == 2,
-                  mounted: _mountedTabs.contains(2),
-                  child: ProgressTrackingScreen(
-                    embedded: true,
-                    refreshVersion: dataVersion,
-                  ),
+              ),
+              _AnimatedTabPane(
+                active: _currentIndex == 2,
+                mounted: _mountedTabs.contains(2),
+                child: NutritionDetailScreen(
+                  embedded: true,
+                  refreshVersion: dataVersion,
                 ),
-                _AnimatedTabPane(
-                  active: _currentIndex == 3,
-                  mounted: _mountedTabs.contains(3),
-                  child: MyProfile(
-                    refreshVersion: dataVersion,
-                    showChatbot: false,
-                    onOpenProfileSwitcher: () =>
-                        showProfileSwitcherSheet(context),
-                  ),
+              ),
+              _AnimatedTabPane(
+                active: _currentIndex == 3,
+                mounted: _mountedTabs.contains(3),
+                child: ProgressTrackingScreen(
+                  embedded: true,
+                  refreshVersion: dataVersion,
+                  requestedTab: _progressTabRequest,
+                  requestedTabNonce: _progressTabNonce,
                 ),
-              ],
-            ),
+              ),
+              _AnimatedTabPane(
+                active: _currentIndex == 4,
+                mounted: _mountedTabs.contains(4),
+                child: MyProfile(
+                  refreshVersion: dataVersion,
+                  showChatbot: false,
+                  onOpenProfileSwitcher: () =>
+                      showProfileSwitcherSheet(context),
+                ),
+              ),
+            ],
           ),
         ),
       ),
       bottomNavigationBar: LiquidGlassNavBar(
         currentIndex: _currentIndex,
-        minimized: _navMinimized,
         onTap: _onSelectTab,
         onProfileDoubleTap: () => showProfileSwitcherSheet(context),
+        askTempoButtonKey: _askTempoButtonKey,
+        onAskTempoTap: () => showAskTempoSheet(
+          context,
+          sourceKey: _askTempoButtonKey,
+          onOpenWorkoutsTab: () => _onSelectTab(1),
+          onOpenNutritionTab: () => _onSelectTab(2),
+          onOpenProgressTab: () => _onSelectTab(3, progressTab: 1),
+        ),
         profileName: activeProfile?.displayName,
         profileAvatarPath: activeProfile?.avatarPath,
       ),

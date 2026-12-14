@@ -3,6 +3,48 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_performance_service.dart';
 
+/// Fitness-themed graphics presets for Tempo's Appearance settings.
+enum TempoGraphicsPreset {
+  lightweight(
+    'Lightweight',
+    TempoAppearanceSettings(
+      reduceAnimation: false,
+      reduceDynamicBlur: true,
+      liquidGlass: false,
+      betterGlassPerformance: true,
+      progressiveBlur: false,
+      ditherWaves: false,
+    ),
+  ),
+  hard(
+    'Hard',
+    TempoAppearanceSettings(
+      reduceAnimation: false,
+      reduceDynamicBlur: false,
+      liquidGlass: true,
+      betterGlassPerformance: true,
+      progressiveBlur: false,
+      ditherWaves: true,
+    ),
+  ),
+  power(
+    'Power',
+    TempoAppearanceSettings(
+      reduceAnimation: false,
+      reduceDynamicBlur: false,
+      liquidGlass: true,
+      betterGlassPerformance: false,
+      progressiveBlur: true,
+      ditherWaves: true,
+    ),
+  );
+
+  final String label;
+  final TempoAppearanceSettings settings;
+
+  const TempoGraphicsPreset(this.label, this.settings);
+}
+
 /// Immutable snapshot of Tempo's user-configurable Appearance & Liquid Glass
 /// visual preferences (modeled after BitChord's Appearance settings).
 @immutable
@@ -42,6 +84,15 @@ class TempoAppearanceSettings {
 
   /// True when full multicolored pixel Dither Waves run on state transitions.
   bool get useDitherWaves => ditherWaves && !reduceAnimation;
+
+  /// Returns the matching [TempoGraphicsPreset], or `null` when toggles are
+  /// customized manually.
+  TempoGraphicsPreset? get activeGraphicsPreset {
+    for (final preset in TempoGraphicsPreset.values) {
+      if (this == preset.settings) return preset;
+    }
+    return null;
+  }
 
   TempoAppearanceSettings copyWith({
     bool? reduceAnimation,
@@ -117,6 +168,27 @@ class TempoAppearanceService {
   /// defaults from [DevicePerformanceService].
   bool get isUsingRecommendedDefaults =>
       value == DevicePerformanceService.instance.recommendedSettings;
+
+  TempoGraphicsPreset? get activeGraphicsPreset => value.activeGraphicsPreset;
+
+  /// Applies a fitness-themed graphics preset and persists all toggle states.
+  Future<void> applyGraphicsPreset(TempoGraphicsPreset preset) async {
+    final next = preset.settings;
+    if (notifier.value != next) {
+      notifier.value = next;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await Future.wait([
+        prefs.setBool(_kReduceAnimation, next.reduceAnimation),
+        prefs.setBool(_kReduceDynamicBlur, next.reduceDynamicBlur),
+        prefs.setBool(_kLiquidGlass, next.liquidGlass),
+        prefs.setBool(_kBetterGlassPerf, next.betterGlassPerformance),
+        prefs.setBool(_kProgressiveBlur, next.progressiveBlur),
+        prefs.setBool(_kDitherWaves, next.ditherWaves),
+      ]);
+    } catch (_) {}
+  }
 
   Future<void> initialize({bool forceReload = false}) async {
     if (_loaded && !forceReload) return;

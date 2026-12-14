@@ -24,7 +24,6 @@ import '../services/animation_speed_service.dart';
 ///   squashes narrow & tall when braking (`±12%` max deformation).
 class BitChordPillMotion extends ChangeNotifier {
   static const double pillGrowHeightDp = 9.0;
-  static const double pillGrowHeightMinimizedDp = 7.0;
 
   static const double _travelStiffness = 280.0;
   static const double _travelDamping = 31.4;

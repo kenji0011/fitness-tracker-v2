@@ -66,7 +66,7 @@ class TempoApp extends StatelessWidget {
       builder: (context, themeProvider, _) {
         const transitions = PageTransitionsTheme(
           builders: <TargetPlatform, PageTransitionsBuilder>{
-            TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+            TargetPlatform.android: _TempoAndroidPageTransitionsBuilder(),
             TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
             TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
             TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
@@ -166,5 +166,39 @@ class AppScrollBehavior extends MaterialScrollBehavior {
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
     return const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+  }
+}
+
+/// Android page transitions builder that keeps the root shell route pinned and
+/// un-reparented while [TempoMorphPageRoute] performs predictive back above it.
+///
+/// Stock [PredictiveBackPageTransitionsBuilder] swaps its wrapper widget tree
+/// whenever `navigator.userGestureInProgress` toggles globally, which reparents
+/// the root shell, causes a 1-frame grey flash, and invalidates underlying card
+/// `BuildContext`s. Non-root standard routes still receive native predictive back.
+class _TempoAndroidPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _TempoAndroidPageTransitionsBuilder();
+
+  static const PredictiveBackPageTransitionsBuilder _predictiveBack =
+      PredictiveBackPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (route.isFirst) {
+      return child;
+    }
+    return _predictiveBack.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
   }
 }
