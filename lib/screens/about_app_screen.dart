@@ -61,7 +61,10 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
         }
         break;
       case TempoUpdateCheckStatus.upToDate:
-        showTempoToast(context, 'Tempo is up to date ($kTempoDisplayVersion)');
+        showTempoToast(
+          context,
+          'Tempo is up to date (${AppUpdateService.currentDisplayVersion})',
+        );
         break;
       case TempoUpdateCheckStatus.offlineOrError:
         showTempoToast(

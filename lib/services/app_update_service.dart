@@ -115,6 +115,32 @@ class AppUpdateService {
   static final ValueNotifier<TempoReleaseInfo?> availableRelease =
       ValueNotifier<TempoReleaseInfo?>(null);
 
+  static String? _cachedInstalledVersion;
+
+  /// Returns the live installed app semantic version on Android (from
+  /// `PackageManager.versionName`), falling back to [kTempoVersionNumber] on
+  /// non-Android targets or widget tests. Never returns a version lower than
+  /// [kTempoVersionNumber] so a bumped Dart constant and native APK stay aligned.
+  static Future<String> getInstalledVersion() async {
+    if (_cachedInstalledVersion != null) return _cachedInstalledVersion!;
+    String resolved = normalizeVersion(kTempoVersionNumber);
+    if (!kIsWeb && !_isRunningInTest() && Platform.isAndroid) {
+      try {
+        final nativeVer =
+            await _channel.invokeMethod<String>('getInstalledVersion');
+        if (nativeVer != null && parseSemver(nativeVer) != null) {
+          resolved = normalizeVersion(nativeVer);
+        }
+      } catch (_) {}
+    }
+    _cachedInstalledVersion = resolved;
+    return resolved;
+  }
+
+  /// Display-formatted installed version (e.g. `V2.1.0 - R`).
+  static String get currentDisplayVersion =>
+      'V${_cachedInstalledVersion ?? kTempoVersionNumber} - R';
+
   static bool _isRunningInTest() {
     try {
       return WidgetsBinding.instance.runtimeType.toString().contains('Test');
@@ -249,10 +275,13 @@ class AppUpdateService {
   /// - Swallows all offline/network errors silently.
   static Future<TempoUpdateCheckResult> checkForUpdate({
     bool manual = false,
-    String currentVersionOverride = kTempoVersionNumber,
+    String? currentVersionOverride,
     Future<Map<String, dynamic>?> Function()? releaseFetcherOverride,
     int? nowMsOverride,
   }) async {
+    final effectiveCurrentVersion = currentVersionOverride != null
+        ? normalizeVersion(currentVersionOverride)
+        : await getInstalledVersion();
     if (!manual && releaseFetcherOverride == null) {
       if (_isRunningInTest()) {
         return const TempoUpdateCheckResult(
@@ -301,7 +330,7 @@ class AppUpdateService {
 
     final release = parseReleaseJson(payload);
     if (release == null ||
-        !isRemoteNewer(release.version, currentVersionOverride)) {
+        !isRemoteNewer(release.version, effectiveCurrentVersion)) {
       availableRelease.value = null;
       return const TempoUpdateCheckResult(
         status: TempoUpdateCheckStatus.upToDate,

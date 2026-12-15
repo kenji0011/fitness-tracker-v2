@@ -37,6 +37,9 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_UPDATER_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "getInstalledVersion" -> {
+                        result.success(appUpdateInstaller.getInstalledVersion())
+                    }
                     "canInstallPackages" -> {
                         result.success(appUpdateInstaller.canRequestPackageInstalls())
                     }

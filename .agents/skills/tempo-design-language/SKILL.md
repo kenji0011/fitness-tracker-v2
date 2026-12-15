@@ -49,7 +49,7 @@ Always read colors via `final c = AppColors.of(context);` — never hardcode pag
 
 ## 2. Typography, Spacing & Layout Grid
 
-### Typography Scale (`lib/theme/app_typography.dart` — `TempoTypography.of(context)`)
+### Typography Scale *(canonical spec; mirror in `lib/theme/app_typography.dart` when extracted)*
 
 | Role | Size / Weight | Tracking / Color | Usage |
 | :--- | :--- | :--- | :--- |
@@ -69,9 +69,7 @@ Always read colors via `final c = AppColors.of(context);` — never hardcode pag
 ### Spacing, Radii & Scroll Clearance (4/8pt Grid)
 - **Scale:** `4 / 8 / 12 / 16 / 20 / 24 / 32dp`.
 - **Page & Cards:** Horizontal page padding `16–20dp`; `AppleCard` internal padding `16dp` and radius `22–26dp`; `12dp` gap between cards; `20–24dp` between sections.
-- **No Box-in-Box Clutter:** Separate stat cells and workout set rows with `1px` `c.divider` hairlines (`TempoHairlineStatGrid`) instead of nesting bordered cards inside cards; use `TempoInvertedPill` (`c.textPrimary` fill + `c.card` ink) for high-contrast editorial emphasis that does not compete with Tempo Orange CTAs.
-- **Restrained Texture (`TempoSubtleHalftoneOverlay`):** Radial-masked `1px` dot field (`9dp` cell, ultra-low alpha) may frame at most **one** hero focal element per screen (e.g., Activity Rings or Workout Complete seal) — seasoning, never wallpaper.
-- **Ground-Contact Elevation (`AppleCard`):** Light Mode uses soft negative-spread ground-contact shadows (`offset (0,8)`, `blur 22`, `spread -10`, `8%` black) + `1px` `c.cardBorder`; Dark Mode relies strictly on `1px` `c.cardBorder` hairlines (zero dark drop shadows).
+- **No Box-in-Box Clutter:** Separate stat cells and workout set rows with `1px` `c.divider` hairlines instead of nesting bordered cards inside cards.
 - **Mandatory Bottom Scroll Clearance:** Every scrollable screen hosted inside the shell must reserve bottom clearance of **`58dp` (`LiquidGlassNavBar`) + `MediaQuery.paddingOf(context).bottom` + `28dp` buffer** (`~104–120dp` typical) so the bottom card or action button never hides behind the floating dock.
 
 ---
@@ -120,7 +118,6 @@ Inspired by fast, clutter-free gym trackers (like Kabi) — optimize for sweaty 
 
 ### Core Patterns & Domain Boundaries
 - **Headers & Buttons:** Use `TempoSliverHeader` (collapsing large → compact title), `TempoGlassCircleButton` (header actions), and `TempoLiquidButton` (`primary: true` Tempo Orange glass for primary actions; `primary: false` clear glass for secondary actions).
-- **Minimal Craft Primitives (`lib/widgets/tempo_minimal_primitives.dart`):** Use `TempoSectionEyebrow`, `TempoHairlineStatGrid`, `TempoInvertedPill`, `TempoSubtleHalftoneOverlay` (max 1 focal hero per screen), and `TempoEntranceFadeUp` (auto-disables under reduced motion).
 - **Modals, Popovers & Toasts:** Standardize **all** sheets on `showTempoSheet`, header menus on `showTempoPopoverMenu`, and feedback on top-floating `showTempoToast` (**never bottom `SnackBar`** — it collides with `LiquidGlassNavBar`).
 - **Inputs & Units:** Use `TempoWheelColumn` / `TempoWheelStage` 5-row drum wheels with permanent live unit labels for metric logging, and always format/parse weights via `WeightUnitHelper` (`kg` / `lb` per profile). Use `TempoSpotlightTour.showIfNeeded(...)` for one-time hints.
 - **Tab Transitions:** Always place `TickerMode(enabled: active)` **inside** `AnimatedOpacity`/`AnimatedScale` in `_AnimatedTabPane` so exiting tabs finish fading instead of freezing.
@@ -144,9 +141,7 @@ Do not duplicate per-widget tuning constants here — maintain them as brief inl
 
 ---
 
-## 7. Screen Craft Order & UI Verification Checklist
-
-**Restyling / Audit Order:** (1) Ground all colors in `AppColors.of(context)` and `TempoTypography.of(context)`; (2) replace nested stat boxes with `1px` `c.divider` hairlines (`TempoHairlineStatGrid`); (3) cast table/section eyebrows into uppercase tracked `microLabel`; (4) enforce Light/Dark contrast rules (`TempoInvertedPill` over low-contrast `#FF6A24` small text); (5) keep Liquid Glass on floating chrome only; (6) add at most one `TempoSubtleHalftoneOverlay` focal accent if a hero needs quiet depth — stop before it gets busy.
+## 7. UI Verification Checklist
 
 1. **Light & Dark Contrast:** Verify text readability, `c.accent` legibility on light glass, metric badge contrast, and specular rim edges in both modes.
 2. **Layout & Clearances:** Confirm `FontFeature.tabularFigures()` on live numbers, ≥44–48dp touch targets, and bottom scroll clearance above `LiquidGlassNavBar`.
