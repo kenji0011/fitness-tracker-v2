@@ -1,19 +1,18 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:jiggicons/jiggicons.dart';
 
 import '../services/app_update_service.dart';
+import '../services/appearance_service.dart';
 import '../theme/app_colors.dart';
 import 'ios_stretch_sheet.dart';
 import 'liquid_glass_surface.dart';
-import 'tempo_jigg_icon.dart';
-import 'tempo_sliver_header.dart';
 import 'tempo_toast.dart';
 
-/// Displays Tempo's floating bottom update sheet with generous clearance above
-/// Android's bottom navigation bar (gesture pill or 3-button bar).
+/// Displays Tempo's clean frosted-blur floating bottom update sheet with
+/// generous clearance above Android's bottom navigation bar.
 Future<void> showTempoUpdateSheet(
   BuildContext context,
   TempoReleaseInfo release,
@@ -68,7 +67,6 @@ class _TempoUpdateFloatingModal extends StatefulWidget {
 
 class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
     with WidgetsBindingObserver {
-  final JiggIconController _rocketController = JiggIconController();
   TempoDownloadCancelToken? _cancelToken;
 
   _UpdatePhase _phase = _UpdatePhase.idle;
@@ -91,7 +89,6 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cancelToken?.cancel();
-    _rocketController.dispose();
     super.dispose();
   }
 
@@ -108,7 +105,6 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
 
   Future<void> _startDownloadAndInstall() async {
     HapticFeedback.selectionClick();
-    _rocketController.play();
 
     if (_downloadedPath != null) {
       await _launchInstaller(_downloadedPath!);
@@ -264,7 +260,6 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
       final headingMatch = headingPattern.firstMatch(line);
       if (headingMatch != null) {
         final headingText = _stripInlineMarkdown(headingMatch.group(1)!);
-        // Skip redundant top-level version banner (already shown in header)
         if (versionTitlePattern.hasMatch(headingText)) continue;
         flushSection();
         currentHeading = headingText;
@@ -278,7 +273,6 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
       );
       if (content.isEmpty || versionTitlePattern.hasMatch(content)) continue;
 
-      // Split bold lead-in phrase (`Feature Name: description`) for clear scanning
       final colonIdx = content.indexOf(':');
       if (isBullet && colonIdx > 2 && colonIdx < 48) {
         final lead = content.substring(0, colonIdx).trim();
@@ -325,375 +319,406 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final reduceBlur = TempoAppearanceService.instance.reduceDynamicBlur;
     final bottomInset = math.max(MediaQuery.viewPaddingOf(context).bottom, 14.0);
-    // Generous bottom clearance above Android gesture pill / 3-button nav bar
-    final floatingBottomMargin = bottomInset + 20.0;
+    final floatingBottomMargin = bottomInset + 18.0;
 
     final progress = (_totalBytes > 0)
         ? (_receivedBytes / _totalBytes).clamp(0.0, 1.0)
         : 0.0;
     final pct = (progress * 100).round();
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, floatingBottomMargin),
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: c.cardBorder, width: 1.0),
-          boxShadow: c.isDark
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14),
-                    blurRadius: 28,
-                    spreadRadius: -8,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    // Pure soft frosted blur surface (no optical glass refraction lens).
+    final surfaceColor = reduceBlur
+        ? c.card
+        : (c.isDark
+            ? const Color(0xFF181A1F).withValues(alpha: 0.78)
+            : const Color(0xFFFDFDFE).withValues(alpha: 0.84));
+    final borderColor = c.isDark
+        ? Colors.white.withValues(alpha: 0.11)
+        : Colors.white.withValues(alpha: 0.75);
+    final subtleFill = c.isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.055);
+
+    final innerContent = Container(
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: borderColor, width: 0.9),
+      ),
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Subtle drag handle
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: c.textTertiary.withValues(alpha: 0.30),
+                borderRadius: BorderRadius.circular(99),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // Minimal, uncluttered header (no rocket icon)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Drag pill
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: c.textTertiary.withValues(alpha: 0.32),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Header: Semantic Rocket Badge + Title + High-Contrast Version Row + 44dp Dismiss
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: c.accentSoft,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: TempoJiggIcon(
-                        'rocket',
-                        variant: JiggIconVariant.solid,
-                        color: c.accent,
-                        size: 22,
-                        controller: _rocketController,
-                        trigger: JiggIconTrigger.appear,
-                        fallbackIcon: Icons.rocket_launch_rounded,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Update Available',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.35,
-                            height: 1.15,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            if (AppUpdateService.currentDisplayVersion !=
-                                widget.release.displayVersion) ...[
-                              Text(
-                                AppUpdateService.currentDisplayVersion,
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 13,
-                                color: c.textTertiary,
-                              ),
-                            ],
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.accentSoft,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                widget.release.displayVersion,
-                                style: TextStyle(
-                                  // Light Mode contrast guardrail: avoid low-contrast
-                                  // small orange ink on light surfaces.
-                                  color: c.isDark ? c.accent : c.textPrimary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '· ${widget.release.formattedSize}',
-                              style: TextStyle(
-                                color: c.textTertiary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TempoGlassCircleButton(
-                    size: 44,
-                    tooltip: 'Dismiss',
-                    enableBlur: false,
-                    onPressed: () {
-                      _cancelToken?.cancel();
-                      Navigator.of(context).pop();
-                    },
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 20,
-                      color: c.icon,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-              Divider(height: 1, thickness: 1, color: c.divider),
-
-              // Hairline-framed structured release notes (no nested box clutter)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 200),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (int s = 0; s < _sections.length; s++) ...[
-                        if (s > 0) const SizedBox(height: 12),
-                        if (_sections[s].heading != null) ...[
-                          Text(
-                            _sections[s].heading!.toUpperCase(),
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.85,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                        for (int i = 0; i < _sections[s].items.length; i++) ...[
-                          if (i > 0) const SizedBox(height: 6),
-                          _buildNoteItem(c, _sections[s].items[i]),
-                        ],
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-
-              Divider(height: 1, thickness: 1, color: c.divider),
-              const SizedBox(height: 16),
-
-              // Dynamic action & progress area
-              if (_phase == _UpdatePhase.downloading ||
-                  _phase == _UpdatePhase.verifying) ...[
-                Row(
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _phase == _UpdatePhase.verifying
-                          ? 'Verifying package...'
-                          : 'Downloading update...',
+                      'NEW VERSION',
                       style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                        color: c.accent,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(height: 4),
                     Text(
-                      _totalBytes > 0
-                          ? '${_formatMb(_receivedBytes)} / ${_formatMb(_totalBytes)} MB ($pct%)'
-                          : '${_formatMb(_receivedBytes)} MB',
+                      'Update available',
                       style: TextStyle(
-                        color: c.textSecondary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: c.textPrimary,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.45,
+                        height: 1.12,
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        if (AppUpdateService.currentDisplayVersion !=
+                            widget.release.displayVersion) ...[
+                          Text(
+                            AppUpdateService.currentDisplayVersion,
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 13,
+                            color: c.textTertiary,
+                          ),
+                        ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8.5,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.accent.withValues(
+                              alpha: c.isDark ? 0.22 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            widget.release.displayVersion,
+                            style: TextStyle(
+                              color: c.isDark ? c.accent : c.textPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '· ${widget.release.formattedSize}',
+                          style: TextStyle(
+                            color: c.textTertiary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: _phase == _UpdatePhase.verifying
-                        ? null
-                        : (_totalBytes > 0 ? progress : null),
-                    minHeight: 6,
-                    backgroundColor: c.searchBg,
-                    valueColor: AlwaysStoppedAnimation<Color>(c.accent),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _SheetSecondaryPill(
-                  label: 'Cancel download',
-                  textColor: c.textPrimary,
-                  backgroundColor: c.searchBg,
-                  height: 46,
-                  onPressed: _cancelDownload,
-                ),
-              ] else if (_phase == _UpdatePhase.needsPermission) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: c.cardAlt,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: c.cardBorder),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.verified_user_outlined,
-                        size: 18,
-                        color: c.textPrimary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Enable "Allow from this source" in Android Settings for Tempo — installation resumes automatically when you return.',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 13,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TempoBouncyButton(
-                  height: 48,
-                  onPressed: _openPermissionSettings,
-                  child: const Text('Allow in Settings'),
-                ),
-              ] else ...[
-                if (_phase == _UpdatePhase.error && _errorMessage != null) ...[
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
+              ),
+              const SizedBox(width: 10),
+              // Simple soft circular close button
+              Semantics(
+                label: 'Dismiss',
+                button: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    _cancelToken?.cancel();
+                    Navigator.of(context).pop();
+                  },
+                  child: Container(
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
-                      color: c.moveRed.withValues(alpha: c.isDark ? 0.16 : 0.10),
-                      borderRadius: BorderRadius.circular(14),
+                      color: subtleFill,
+                      shape: BoxShape.circle,
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          size: 18,
-                          color: c.moveRed,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: TextStyle(
-                              color: c.isDark ? c.textPrimary : c.moveRed,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: c.textSecondary,
                     ),
                   ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+          Divider(height: 1, thickness: 0.7, color: c.divider),
+
+          // Structured release notes
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 210),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (int s = 0; s < _sections.length; s++) ...[
+                    if (s > 0) const SizedBox(height: 12),
+                    if (_sections[s].heading != null) ...[
+                      Text(
+                        _sections[s].heading!.toUpperCase(),
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.85,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                    ],
+                    for (int i = 0; i < _sections[s].items.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 7),
+                      _buildNoteItem(c, _sections[s].items[i]),
+                    ],
+                  ],
                 ],
-                TempoBouncyButton(
-                  height: 50,
-                  onPressed: _startDownloadAndInstall,
+              ),
+            ),
+          ),
+
+          Divider(height: 1, thickness: 0.7, color: c.divider),
+          const SizedBox(height: 16),
+
+          // Dynamic action & progress area
+          if (_phase == _UpdatePhase.downloading ||
+              _phase == _UpdatePhase.verifying) ...[
+            Row(
+              children: [
+                Expanded(
                   child: Text(
-                    _phase == _UpdatePhase.readyToInstall
-                        ? 'Install update'
-                        : (_phase == _UpdatePhase.error
-                            ? 'Retry download'
-                            : 'Update now'),
-                    style: const TextStyle(
-                      fontSize: 16,
+                    _phase == _UpdatePhase.verifying
+                        ? 'Verifying package...'
+                        : 'Downloading update...',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _SheetSecondaryPill(
-                        label: 'Later',
-                        textColor: c.textPrimary,
-                        backgroundColor: c.searchBg,
-                        height: 44,
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          Navigator.of(context).pop();
-                        },
+                const SizedBox(width: 8),
+                Text(
+                  _totalBytes > 0
+                      ? '${_formatMb(_receivedBytes)} / ${_formatMb(_totalBytes)} MB ($pct%)'
+                      : '${_formatMb(_receivedBytes)} MB',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: _phase == _UpdatePhase.verifying
+                    ? null
+                    : (_totalBytes > 0 ? progress : null),
+                minHeight: 6,
+                backgroundColor: subtleFill,
+                valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _SheetSecondaryPill(
+              label: 'Cancel download',
+              textColor: c.textPrimary,
+              backgroundColor: subtleFill,
+              height: 46,
+              onPressed: _cancelDownload,
+            ),
+          ] else if (_phase == _UpdatePhase.needsPermission) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: subtleFill,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 18,
+                    color: c.textPrimary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Enable "Allow from this source" in Android Settings for Tempo — installation resumes automatically when you return.',
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 13,
+                        height: 1.4,
                       ),
                     ),
-                    const SizedBox(width: 10),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            TempoBouncyButton(
+              height: 48,
+              onPressed: _openPermissionSettings,
+              child: const Text('Allow in Settings'),
+            ),
+          ] else ...[
+            if (_phase == _UpdatePhase.error && _errorMessage != null) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: c.moveRed.withValues(alpha: c.isDark ? 0.18 : 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 18,
+                      color: c.moveRed,
+                    ),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: _SheetSecondaryPill(
-                        label: 'Skip version',
-                        textColor: c.textSecondary,
-                        backgroundColor: c.cardAlt,
-                        height: 44,
-                        onPressed: _skipVersion,
+                      child: Text(
+                        _errorMessage!,
+                        style: TextStyle(
+                          color: c.isDark ? c.textPrimary : c.moveRed,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ],
+              ),
             ],
-          ),
+            TempoBouncyButton(
+              height: 50,
+              onPressed: _startDownloadAndInstall,
+              child: Text(
+                _phase == _UpdatePhase.readyToInstall
+                    ? 'Install update'
+                    : (_phase == _UpdatePhase.error
+                        ? 'Retry download'
+                        : 'Update now'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _SheetSecondaryPill(
+                    label: 'Not now',
+                    textColor: c.textPrimary,
+                    backgroundColor: subtleFill,
+                    height: 44,
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _SheetSecondaryPill(
+                    label: 'Skip version',
+                    textColor: c.textSecondary,
+                    backgroundColor: Colors.transparent,
+                    height: 44,
+                    onPressed: _skipVersion,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, floatingBottomMargin),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: c.isDark ? 0.42 : 0.14),
+              blurRadius: 32,
+              spreadRadius: -6,
+              offset: const Offset(0, 14),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: reduceBlur
+              ? innerContent
+              : BackdropFilter(
+                  filter: ui.ImageFilter.blur(
+                    sigmaX: 24.0,
+                    sigmaY: 24.0,
+                    tileMode: ui.TileMode.clamp,
+                  ),
+                  child: innerContent,
+                ),
         ),
       ),
     );
@@ -703,7 +728,7 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
     final textStyle = TextStyle(
       color: c.textSecondary,
       fontSize: 13.5,
-      height: 1.42,
+      height: 1.44,
     );
 
     final Widget textWidget = item.lead != null
@@ -716,7 +741,7 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
                     color: c.textPrimary,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    height: 1.42,
+                    height: 1.44,
                   ),
                 ),
                 if (item.body.isNotEmpty)
@@ -729,7 +754,7 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
             style: TextStyle(
               color: c.textPrimary,
               fontSize: 13.5,
-              height: 1.42,
+              height: 1.44,
             ),
           );
 
@@ -739,12 +764,12 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 7, right: 9),
+          padding: const EdgeInsets.only(top: 7.5, right: 9),
           child: Container(
             width: 4.5,
             height: 4.5,
             decoration: BoxDecoration(
-              color: c.textTertiary,
+              color: c.accent.withValues(alpha: 0.8),
               shape: BoxShape.circle,
             ),
           ),
@@ -803,8 +828,9 @@ class _SheetSecondaryPillState extends State<_SheetSecondaryPill> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: widget.textColor,
-              fontSize: 14,
+              fontSize: 14.5,
               fontWeight: FontWeight.w600,
+              letterSpacing: -0.1,
             ),
           ),
         ),

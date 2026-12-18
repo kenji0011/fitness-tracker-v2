@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../data/offline_food_catalog.dart';
 import '../services/active_profile_provider.dart';
 import '../services/nutrition_store_service.dart';
 import '../theme/app_colors.dart';
@@ -15,6 +16,7 @@ import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/nutrition_visuals.dart';
 import '../widgets/quick_log_meal_sheet.dart';
+import '../widgets/tempo_food_thumbnail.dart';
 import '../widgets/tempo_minimal_primitives.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_toast.dart';
@@ -893,8 +895,16 @@ class _NutritionDetailScreenState extends State<NutritionDetailScreen> {
   }
 
   Widget _buildEntryRow(NutritionEntry entry, AppColors c) {
+    final matchedFood = OfflineFoodCatalog.matchByName(entry.name);
     return Row(
       children: [
+        TempoFoodThumbnail(
+          assetPath: matchedFood?.imageAsset,
+          category: matchedFood?.category,
+          size: 42,
+          borderRadius: 12,
+        ),
+        const SizedBox(width: 11),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

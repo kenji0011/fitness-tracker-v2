@@ -180,6 +180,7 @@ class _AvatarCropScreenState extends State<AvatarCropScreen> {
         ? Image.file(
             file,
             fit: BoxFit.cover,
+            cacheWidth: 1280,
             filterQuality: FilterQuality.high,
             gaplessPlayback: true,
           )

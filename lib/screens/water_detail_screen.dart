@@ -1,11 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:jiggicons/jiggicons.dart';
 import 'package:provider/provider.dart';
 
 import '../models/local_profile.dart';
@@ -13,20 +11,20 @@ import '../services/active_profile_provider.dart';
 import '../services/goal_completion_service.dart';
 import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
-import '../widgets/bitchord_segmented_slider.dart';
 import '../widgets/ios_popover_menu.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/tempo_jigg_icon.dart';
-import '../widgets/tempo_morph_calendar.dart';
+import '../widgets/tempo_metric_date_selector.dart';
+import '../widgets/tempo_mi_metric_scaffold.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_toast.dart';
+import 'about_metric_screen.dart';
 import 'history_calendar_screen.dart';
 
-/// Hydration / Water Intake detail page matching Tempo's Weight & Sleep architecture:
-/// History Calendar date selector, iOS spring popover, Latest | Week | M | Y tabs,
-/// quick-add cup buttons (+250 / +500 / +750 ml), editable daily goal, and trend graph.
+/// Hydration / Water Intake detail page unified onto Tempo's Mi Fitness layout
+/// (`Latest | Week | M`, borderless hero + bar chart, Daily/Weekly/Monthly
+/// summary card, Quick Add card, full-screen About water page, and Data source).
 class WaterDetailScreen extends StatefulWidget {
   const WaterDetailScreen({super.key});
 
@@ -36,34 +34,34 @@ class WaterDetailScreen extends StatefulWidget {
 
 class _WaterDetailScreenState extends State<WaterDetailScreen> {
   static const Color _waterBlue = Color(0xFF38BDF8);
-  static const List<String> _tabs = ['Latest', 'Week', 'M', 'Y'];
 
   final TempoRustDb _db = TempoRustDb.instance;
   final GlobalKey _moreButtonKey = GlobalKey();
   final GlobalKey _dateButtonKey = GlobalKey();
-  final JiggIconController _dropController = JiggIconController();
 
-  int _selectedTab = 0;
+  int _selectedTab = 0; // 0 = Latest, 1 = Week, 2 = M
   DateTime _anchorDate = DateTime.now();
   List<BodyMetricPoint> _allPoints = [];
   int _goalMl = 2500;
   bool _loading = true;
+  bool _quickAdding = false;
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _anchorDate = DateTime(now.year, now.month, now.day);
     _load();
   }
 
-  @override
-  void dispose() {
-    _dropController.dispose();
-    super.dispose();
-  }
+  String _dayKey(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
 
   Future<void> _load({bool showLoading = true}) async {
     final pid = context.read<ActiveProfileProvider>().activeProfileId;
-    if (pid == null) return;
+    if (pid == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     if (showLoading && _allPoints.isEmpty) {
       setState(() => _loading = true);
     }
@@ -92,51 +90,57 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
     }
   }
 
-  String _dayKey(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
-
-  /// Aggregates individual water cup logs into daily totals (`yyyy-MM-dd` -> ml).
-  List<({DateTime date, double ml})> get _dailyTotals {
+  Map<String, double> get _dailyTotalsMap {
     final map = <String, double>{};
     for (final pt in _allPoints) {
-      final local = pt.recordedAt.toLocal();
-      final k = _dayKey(local);
+      final k = _dayKey(pt.recordedAt.toLocal());
       map[k] = (map[k] ?? 0) + pt.value;
     }
-    final keys = map.keys.toList()..sort();
-    return keys
-        .map((k) => (date: DateTime.parse(k), ml: map[k]!))
-        .toList();
+    return map;
   }
 
-  double get _anchorDayTotalMl {
-    final k = _dayKey(_anchorDate);
-    double sum = 0;
-    for (final pt in _allPoints) {
-      if (_dayKey(pt.recordedAt.toLocal()) == k) {
-        sum += pt.value;
+  Future<void> _quickAddMl(int ml) async {
+    if (_quickAdding) return;
+    final provider = context.read<ActiveProfileProvider>();
+    final pid = provider.activeProfileId;
+    if (pid == null) return;
+
+    HapticFeedback.lightImpact();
+    setState(() => _quickAdding = true);
+    final now = DateTime.now();
+    try {
+      await _db.logBodyMetric(
+        profileId: pid,
+        metricType: 'water',
+        value: ml.toDouble(),
+        recordedAt: DateTime(
+          _anchorDate.year,
+          _anchorDate.month,
+          _anchorDate.day,
+          now.hour,
+          now.minute,
+          now.second,
+        ),
+      );
+      provider.notifyDataChanged();
+      await _load(showLoading: false);
+      if (mounted) {
+        showTempoToast(context, '+$ml ml logged');
+        if (_dayKey(_anchorDate) == TempoRustDb.todayKey()) {
+          await GoalCompletionService.instance.checkAndCelebrate(
+            context,
+            profileId: pid,
+          );
+        }
       }
+    } catch (e) {
+      debugPrint('Failed to quick-add water: $e');
+      if (mounted) {
+        showTempoToast(context, 'Could not save water intake', isError: true);
+      }
+    } finally {
+      if (mounted) setState(() => _quickAdding = false);
     }
-    return sum;
-  }
-
-  List<({DateTime date, double ml})> get _windowDailyTotals {
-    final anchorEnd = DateTime(
-      _anchorDate.year,
-      _anchorDate.month,
-      _anchorDate.day,
-      23,
-      59,
-      59,
-    );
-    final upTo = _dailyTotals.where((e) => !e.date.isAfter(anchorEnd)).toList();
-    if (_selectedTab == 0) return upTo;
-    final days = _selectedTab == 1 ? 7 : (_selectedTab == 2 ? 30 : 365);
-    final start = DateTime(
-      _anchorDate.year,
-      _anchorDate.month,
-      _anchorDate.day,
-    ).subtract(Duration(days: days - 1));
-    return upTo.where((e) => !e.date.isBefore(start)).toList();
   }
 
   Future<void> _pickAnchorDate() async {
@@ -152,12 +156,17 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
         initialDate: _anchorDate,
         initialModeIndex: _selectedTab,
         recordedDateKeys: recordedKeys,
+        showYearMode: false,
       ),
     );
     if (result != null && mounted) {
       setState(() {
-        _anchorDate = result.date;
-        _selectedTab = result.modeIndex;
+        _anchorDate = DateTime(
+          result.date.year,
+          result.date.month,
+          result.date.day,
+        );
+        _selectedTab = result.modeIndex.clamp(0, 2);
       });
     }
   }
@@ -165,7 +174,6 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
   Future<void> _openAddCustomWaterSheet() async {
     final ctrl = TextEditingController(text: '250');
     DateTime selectedDate = _anchorDate;
-    final datePillKey = GlobalKey();
 
     final savedMl = await showTempoSheet<int>(
       context: context,
@@ -303,59 +311,10 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                TempoLiquidButton(
-                  key: datePillKey,
-                  primary: false,
-                  borderRadius: 18,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  onPressed: () async {
-                    HapticFeedback.selectionClick();
-                    final now = DateTime.now();
-                    final d = await showTempoMorphCalendar(
-                      context: ctx,
-                      anchorKey: datePillKey,
-                      initialDate:
-                          selectedDate.isAfter(now) ? now : selectedDate,
-                      firstDate: DateTime(2020),
-                      lastDate: now,
-                      accentColor: _waterBlue,
-                      sourceBorderRadius: 18,
-                    );
-                    if (d != null) setModalState(() => selectedDate = d);
-                  },
-                  child: Row(
-                    children: [
-                      TempoJiggIcon(
-                        'calendar',
-                        variant: JiggIconVariant.outline,
-                        size: 18,
-                        color: mc.textSecondary,
-                        trigger: JiggIconTrigger.appear,
-                        fallbackIcon: CupertinoIcons.calendar,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Date',
-                        style: TextStyle(
-                          color: mc.textSecondary,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        DateFormat('MM/dd/yyyy').format(selectedDate),
-                        style: TextStyle(
-                          color: mc.textPrimary,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
+                TempoMetricDateSelector(
+                  selectedDate: selectedDate,
+                  accentColor: _waterBlue,
+                  onDateChanged: (d) => setModalState(() => selectedDate = d),
                 ),
                 const SizedBox(height: 18),
                 TempoBouncyButton(
@@ -403,10 +362,15 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
         );
         provider.notifyDataChanged();
         if (mounted && _dayKey(selectedDate) != _dayKey(_anchorDate)) {
-          setState(() => _anchorDate = selectedDate);
+          setState(
+            () => _anchorDate = DateTime(
+              selectedDate.year,
+              selectedDate.month,
+              selectedDate.day,
+            ),
+          );
         }
         await _load(showLoading: false);
-        _dropController.play();
         if (mounted) {
           showTempoToast(context, '+$savedMl ml logged');
           if (_dayKey(selectedDate) == TempoRustDb.todayKey()) {
@@ -438,7 +402,6 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final mc = AppColors.of(ctx);
-          const presets = [2000, 2500, 3000, 3500];
           void adjust(int delta) {
             HapticFeedback.selectionClick();
             setModalState(() {
@@ -501,8 +464,6 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                   ],
                 ),
                 const SizedBox(height: 20),
-
-                // Recessed pill tray with Liquid Glass - / + buttons
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -566,69 +527,6 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                Slider(
-                  value: tempGoal.toDouble(),
-                  min: 1000,
-                  max: 5000,
-                  divisions: 16,
-                  activeColor: _waterBlue,
-                  onChanged: (v) {
-                    HapticFeedback.selectionClick();
-                    setModalState(() => tempGoal = (v / 250).round() * 250);
-                  },
-                ),
-                Row(
-                  children: [
-                    for (int i = 0; i < presets.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setModalState(() => tempGoal = presets[i]);
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 170),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(vertical: 9),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: tempGoal == presets[i]
-                                  ? _waterBlue.withValues(
-                                      alpha: mc.isDark ? 0.24 : 0.14,
-                                    )
-                                  : mc.searchBg,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: tempGoal == presets[i]
-                                    ? _waterBlue.withValues(alpha: 0.55)
-                                    : mc.cardBorder,
-                                width: tempGoal == presets[i] ? 1.1 : 0.7,
-                              ),
-                            ),
-                            child: Text(
-                              '${(presets[i] / 1000).toStringAsFixed(1)}L',
-                              style: TextStyle(
-                                color: tempGoal == presets[i]
-                                    ? _waterBlue
-                                    : mc.textSecondary,
-                                fontSize: 12.5,
-                                fontWeight: tempGoal == presets[i]
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
                 const SizedBox(height: 18),
                 TempoBouncyButton(
                   onPressed: () {
@@ -652,7 +550,7 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
     }
   }
 
-  void _openHistorySheet({String title = 'Data source'}) {
+  void _openHistorySheet() {
     HapticFeedback.selectionClick();
     final history = _allPoints.reversed.toList();
     showTempoSheet<void>(
@@ -670,7 +568,7 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                 child: Text(
-                  title,
+                  'Water records',
                   style: TextStyle(
                     color: mc.textPrimary,
                     fontSize: 20,
@@ -731,7 +629,7 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                                 ),
                               ),
                               Text(
-                                '+${pt.value.round()} ml',
+                                '+${NumberFormat('#,###').format(pt.value.round())} ml',
                                 style: TextStyle(
                                   color: mc.textPrimary,
                                   fontSize: 16,
@@ -768,703 +666,314 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
           label: 'Daily goal',
           onTap: _openGoalSheet,
         ),
+        TempoPopoverAction(
+          label: 'View records',
+          onTap: _openHistorySheet,
+        ),
       ],
     );
   }
 
-  void _openAboutSheet() {
-    HapticFeedback.selectionClick();
-    showTempoSheet<void>(
-      context: context,
-      backgroundColor: AppColors.of(context, listen: false).card,
-      borderRadius: 28,
-      showDragHandle: true,
-      builder: (ctx) {
-        final mc = AppColors.of(ctx);
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            22,
-            8,
-            22,
-            MediaQuery.paddingOf(ctx).bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: const BoxDecoration(
-                      color: _waterBlue,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      CupertinoIcons.drop_fill,
-                      color: Colors.white,
-                      size: 17,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'About',
-                      style: TextStyle(
-                        color: mc.textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Daily hydration tracks the water you drink throughout the day in milliliters so you can stay consistently hydrated.',
-                style: TextStyle(
-                  color: mc.textSecondary,
-                  fontSize: 14.5,
-                  height: 1.55,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Adequate fluid intake supports temperature regulation, joint comfort, focus, and workout recovery.',
-                style: TextStyle(
-                  color: mc.textSecondary,
-                  fontSize: 14.5,
-                  height: 1.55,
-                ),
-              ),
-              const SizedBox(height: 22),
-              TempoLiquidButton(
-                primary: false,
-                height: 50,
-                borderRadius: 999,
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text(
-                  'Close',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
+  ({
+    String heroValue,
+    String heroUnit,
+    String heroSubtitle,
+    List<TempoMiChartBar> bars,
+    List<({int index, String label})> xAxisTicks,
+    List<TempoMiSummaryItem> summaryItems,
+    double defaultMaxY,
+  }) _buildPeriodData() {
+    final fmt = NumberFormat('#,###');
+    final periodLabel = miFormatPeriodLabel(_anchorDate, _selectedTab);
+    final dailyTotals = _dailyTotalsMap;
+
+    if (_selectedTab == 0) {
+      // Latest: 24 hourly buckets for anchorDate
+      final targetKey = _dayKey(_anchorDate);
+      final hourly = List<double>.filled(24, 0.0);
+      double total = 0;
+      for (final pt in _allPoints) {
+        final local = pt.recordedAt.toLocal();
+        if (_dayKey(local) == targetKey) {
+          hourly[local.hour.clamp(0, 23)] += pt.value;
+          total += pt.value;
+        }
+      }
+      final bars = List<TempoMiChartBar>.generate(24, (h) {
+        final v = hourly[h];
+        final hh = h.toString().padLeft(2, '0');
+        final nextHh = ((h + 1) % 24).toString().padLeft(2, '0');
+        return TempoMiChartBar(
+          value: v,
+          xLabel: '$hh:00',
+          inspectSubtitle: '$hh:00 - $nextHh:00',
+          inspectValue: '${fmt.format(v.round())} ml',
         );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final todayMl = _anchorDayTotalMl.round();
-    final progress = (_goalMl > 0 ? todayMl / _goalMl : 0.0).clamp(0.0, 1.0);
-    final pct = (_goalMl > 0 ? (todayMl / _goalMl) * 100 : 0).round();
-    final remainingMl = math.max(0, _goalMl - todayMl);
-    final goalReached = _goalMl > 0 && todayMl >= _goalMl;
-    final windowPts = _windowDailyTotals;
-
-    return Scaffold(
-      backgroundColor: c.scaffold,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // Centered top bar aligned across all metric pages
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TempoGlassCircleButton(
-                        icon: TempoBackChevron(color: c.textPrimary, size: 22),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 58),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Water',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          GestureDetector(
-                            key: _dateButtonKey,
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _pickAnchorDate,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    DateFormat('MMMM d, yyyy')
-                                        .format(_anchorDate),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.arrow_drop_down_rounded,
-                                  size: 18,
-                                  color: c.textSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TempoGlassCircleButton(
-                        key: _moreButtonKey,
-                        tooltip: 'Quick actions',
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          size: 22,
-                          color: c.textPrimary,
-                        ),
-                        onPressed: _openMoreMenu,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 2, 18, 16),
-              child: BitChordSegmentedSlider(
-                labels: _tabs,
-                selectedIndex: _selectedTab,
-                onChanged: (idx) => setState(() => _selectedTab = idx),
-              ),
-            ),
-
-            Expanded(
-              child: _loading
-                  ? Center(child: CupertinoActivityIndicator(color: c.accent))
-                  : RefreshIndicator(
-                      color: _waterBlue,
-                      onRefresh: _load,
-                      child: ListView(
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        padding: EdgeInsets.fromLTRB(
-                          18,
-                          0,
-                          18,
-                          MediaQuery.paddingOf(context).bottom + 32,
-                        ),
-                        children: [
-                          // Card 1: Daily Hydration + Quick Cup Buttons
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: const BoxDecoration(
-                                        color: _waterBlue,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Center(
-                                        child: TempoJiggIcon(
-                                          'drop',
-                                          variant: JiggIconVariant.solid,
-                                          color: Colors.white,
-                                          size: 17,
-                                          controller: _dropController,
-                                          trigger: JiggIconTrigger.appear,
-                                          fallbackIcon: CupertinoIcons.drop_fill,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Daily hydration',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16.5,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: _waterBlue.withValues(
-                                          alpha: c.isDark ? 0.18 : 0.13,
-                                        ),
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        '$pct%',
-                                        style: const TextStyle(
-                                          color: _waterBlue,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          fontFeatures: [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 20),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: [
-                                    Text(
-                                      NumberFormat('#,###').format(todayMl),
-                                      style: TextStyle(
-                                        color: c.textPrimary,
-                                        fontSize: 34,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -1.0,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '/ ${NumberFormat('#,###').format(_goalMl)} ml',
-                                      style: TextStyle(
-                                        color: c.textSecondary,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(99),
-                                  child: TweenAnimationBuilder<double>(
-                                    tween: Tween<double>(
-                                      begin: 0,
-                                      end: progress,
-                                    ),
-                                    duration: const Duration(milliseconds: 420),
-                                    curve: Curves.easeOutCubic,
-                                    builder: (_, v, __) =>
-                                        LinearProgressIndicator(
-                                      value: v,
-                                      minHeight: 7,
-                                      backgroundColor: c.divider,
-                                      valueColor:
-                                          const AlwaysStoppedAnimation<Color>(
-                                        _waterBlue,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                AnimatedSize(
-                                  duration: const Duration(milliseconds: 280),
-                                  curve: Curves.easeOutCubic,
-                                  child: _selectedTab == 0
-                                      ? const SizedBox.shrink()
-                                      : Padding(
-                                          padding:
-                                              const EdgeInsets.only(top: 22),
-                                          child: _WaterTrendChart(
-                                            points: windowPts,
-                                            goalMl: _goalMl.toDouble(),
-                                          ),
-                                        ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 2: Daily Target (unified 2-column target card)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: const EdgeInsets.all(20),
-                            onTap: _openGoalSheet,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: const BoxDecoration(
-                                        color: _waterBlue,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        CupertinoIcons.scope,
-                                        color: Colors.white,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Daily target',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16.5,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Edit',
-                                      style: TextStyle(
-                                        color: c.textTertiary,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      CupertinoIcons.chevron_right,
-                                      size: 15,
-                                      color: c.textTertiary,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                Divider(height: 1, color: c.divider),
-                                const SizedBox(height: 16),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            '${NumberFormat('#,###').format(_goalMl)} ml',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: c.textPrimary,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w600,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            'Daily goal',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 12.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      width: 1,
-                                      height: 36,
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                      ),
-                                      color: c.divider,
-                                    ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            goalReached
-                                                ? 'Reached'
-                                                : '${NumberFormat('#,###').format(remainingMl)} ml',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: goalReached
-                                                  ? _waterBlue
-                                                  : c.textPrimary,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w600,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            goalReached
-                                                ? 'Target status'
-                                                : 'To reach goal',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 12.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 3: Data source (standalone card)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: EdgeInsets.zero,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
-                              onTap: _openHistorySheet,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: const BoxDecoration(
-                                        color: _waterBlue,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        CupertinoIcons.layers_alt_fill,
-                                        color: Colors.white,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Text(
-                                        'Data source',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.15,
-                                        ),
-                                      ),
-                                    ),
-                                    if (_allPoints.isNotEmpty) ...[
-                                      Text(
-                                        '${_allPoints.length}',
-                                        style: TextStyle(
-                                          color: c.textTertiary,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w500,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                    ],
-                                    Icon(
-                                      CupertinoIcons.chevron_right,
-                                      size: 16,
-                                      color: c.textTertiary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 4: About (standalone card)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: EdgeInsets.zero,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
-                              onTap: _openAboutSheet,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: const BoxDecoration(
-                                        color: _waterBlue,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        CupertinoIcons.info,
-                                        color: Colors.white,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Text(
-                                        'About',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.15,
-                                        ),
-                                      ),
-                                    ),
-                                    Icon(
-                                      CupertinoIcons.chevron_right,
-                                      size: 16,
-                                      color: c.textTertiary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WaterTrendChart extends StatelessWidget {
-  final List<({DateTime date, double ml})> points;
-  final double goalMl;
-
-  const _WaterTrendChart({required this.points, required this.goalMl});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    const lineColor = Color(0xFF38BDF8);
-    if (points.length < 2) {
-      return Container(
-        height: 120,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: c.searchBg.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          'Log water across 2+ days to plot your hydration trend',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: c.textTertiary, fontSize: 13),
-        ),
+      });
+      final totalInt = total.round();
+      final pct = _goalMl > 0 ? ((totalInt / _goalMl) * 100).round() : 0;
+      return (
+        heroValue: fmt.format(totalInt),
+        heroUnit: 'ml',
+        heroSubtitle: periodLabel,
+        bars: bars,
+        xAxisTicks: const [
+          (index: 0, label: '00:00'),
+          (index: 6, label: '06:00'),
+          (index: 12, label: '12:00'),
+          (index: 18, label: '18:00'),
+          (index: 23, label: '24:00'),
+        ],
+        summaryItems: [
+          TempoMiSummaryItem(
+            value: fmt.format(totalInt),
+            unit: 'ml',
+            label: 'Total',
+          ),
+          TempoMiSummaryItem(
+            value: fmt.format(_goalMl),
+            unit: 'ml',
+            label: 'Daily goal ($pct%)',
+            showEditChevron: true,
+            onTap: _openGoalSheet,
+          ),
+        ],
+        defaultMaxY: math.max(500.0, (_goalMl / 4).roundToDouble()),
       );
     }
 
-    final maxV = points
-        .map((p) => p.ml)
-        .fold<double>(goalMl, (a, b) => a > b ? a : b);
+    if (_selectedTab == 1) {
+      // Week: Mon..Sun
+      final mon = miWeekStartMonday(_anchorDate);
+      const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final bars = <TempoMiChartBar>[];
+      double sum = 0;
+      int loggedDays = 0;
+      int goalDays = 0;
+      for (int i = 0; i < 7; i++) {
+        final d = mon.add(Duration(days: i));
+        final v = dailyTotals[_dayKey(d)] ?? 0.0;
+        sum += v;
+        if (v > 0) loggedDays++;
+        if (v >= _goalMl) goalDays++;
+        bars.add(
+          TempoMiChartBar(
+            value: v,
+            xLabel: dayLabels[i],
+            inspectSubtitle: DateFormat('EEE, MMM d').format(d),
+            inspectValue: '${fmt.format(v.round())} ml',
+          ),
+        );
+      }
+      final avg = loggedDays > 0 ? (sum / loggedDays).round() : 0;
+      return (
+        heroValue: fmt.format(sum.round()),
+        heroUnit: 'ml',
+        heroSubtitle: periodLabel,
+        bars: bars,
+        xAxisTicks: List.generate(7, (i) => (index: i, label: dayLabels[i])),
+        summaryItems: [
+          TempoMiSummaryItem(
+            value: fmt.format(sum.round()),
+            unit: 'ml',
+            label: 'Total',
+          ),
+          TempoMiSummaryItem(
+            value: fmt.format(avg),
+            unit: 'ml',
+            label: 'Average',
+          ),
+          TempoMiSummaryItem(
+            value: '$goalDays/7',
+            unit: 'days',
+            label: 'Goal reached',
+            showEditChevron: true,
+            onTap: _openGoalSheet,
+          ),
+        ],
+        defaultMaxY: _goalMl.toDouble(),
+      );
+    }
 
-    return SizedBox(
-      height: 140,
-      child: LineChart(
-        LineChartData(
-          minY: 0,
-          maxY: maxV * 1.15,
-          extraLinesData: ExtraLinesData(
-            horizontalLines: [
-              HorizontalLine(
-                y: goalMl,
-                color: lineColor.withValues(alpha: 0.4),
-                strokeWidth: 1.2,
-                dashArray: const [4, 4],
+    // M: Calendar month
+    final daysInMonth =
+        DateUtils.getDaysInMonth(_anchorDate.year, _anchorDate.month);
+    final bars = <TempoMiChartBar>[];
+    double sum = 0;
+    int loggedDays = 0;
+    for (int d = 1; d <= daysInMonth; d++) {
+      final date = DateTime(_anchorDate.year, _anchorDate.month, d);
+      final v = dailyTotals[_dayKey(date)] ?? 0.0;
+      sum += v;
+      if (v > 0) loggedDays++;
+      bars.add(
+        TempoMiChartBar(
+          value: v,
+          xLabel: '$d',
+          inspectSubtitle: DateFormat('MMM d, yyyy').format(date),
+          inspectValue: '${fmt.format(v.round())} ml',
+        ),
+      );
+    }
+    final avg = loggedDays > 0 ? (sum / loggedDays).round() : 0;
+    final ticks = <({int index, String label})>[
+      for (final d in [1, 6, 11, 16, 21, 26])
+        if (d <= daysInMonth) (index: d - 1, label: '$d'),
+    ];
+    return (
+      heroValue: fmt.format(sum.round()),
+      heroUnit: 'ml',
+      heroSubtitle: periodLabel,
+      bars: bars,
+      xAxisTicks: ticks,
+      summaryItems: [
+        TempoMiSummaryItem(
+          value: fmt.format(sum.round()),
+          unit: 'ml',
+          label: 'Total',
+        ),
+        TempoMiSummaryItem(
+          value: fmt.format(avg),
+          unit: 'ml',
+          label: 'Average',
+        ),
+        TempoMiSummaryItem(
+          value: fmt.format(_goalMl),
+          unit: 'ml',
+          label: 'Daily goal',
+          showEditChevron: true,
+          onTap: _openGoalSheet,
+        ),
+      ],
+      defaultMaxY: _goalMl.toDouble(),
+    );
+  }
+
+  Widget _buildQuickAddCard(AppColors c) {
+    return AppleCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: const BoxDecoration(
+                  color: _waterBlue,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  CupertinoIcons.drop_fill,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Text(
+                  'Quick add',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              Text(
+                DateFormat('MM/dd').format(_anchorDate),
+                style: TextStyle(
+                  color: c.textTertiary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ],
           ),
-          gridData: FlGridData(
-            show: true,
-            drawVerticalLine: false,
-            getDrawingHorizontalLine: (_) => FlLine(
-              color: c.divider,
-              strokeWidth: 1,
-            ),
-          ),
-          borderData: FlBorderData(show: false),
-          titlesData: const FlTitlesData(show: false),
-          lineBarsData: [
-            LineChartBarData(
-              isCurved: true,
-              color: lineColor,
-              barWidth: 2.6,
-              dotData: FlDotData(show: points.length <= 14),
-              belowBarData: BarAreaData(
-                show: true,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    lineColor.withValues(alpha: 0.25),
-                    lineColor.withValues(alpha: 0.0),
-                  ],
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              for (final ml in [250, 500, 750]) ...[
+                Expanded(
+                  child: Material(
+                    color: _waterBlue.withValues(
+                      alpha: c.isDark ? 0.18 : 0.12,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: _quickAdding ? null : () => _quickAddMl(ml),
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: Text(
+                            '+$ml ml',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _waterBlue,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              spots: List.generate(
-                points.length,
-                (i) => FlSpot(i.toDouble(), points[i].ml),
-              ),
-            ),
-          ],
-        ),
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
+                if (ml != 750) const SizedBox(width: 10),
+              ],
+            ],
+          ),
+        ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final profile = context.watch<ActiveProfileProvider>().activeProfile;
+    final period = _buildPeriodData();
+
+    return TempoMiMetricScaffold(
+      title: 'Water',
+      accentColor: _waterBlue,
+      selectedTab: _selectedTab,
+      onTabChanged: (idx) => setState(() => _selectedTab = idx),
+      anchorDate: _anchorDate,
+      dateButtonKey: _dateButtonKey,
+      onPickDate: _pickAnchorDate,
+      trailingActions: [
+        TempoGlassCircleButton(
+          key: _moreButtonKey,
+          tooltip: 'Quick actions',
+          icon: Icon(
+            CupertinoIcons.add,
+            size: 22,
+            color: c.textPrimary,
+          ),
+          onPressed: _openMoreMenu,
+        ),
+      ],
+      heroValue: period.heroValue,
+      heroUnit: period.heroUnit,
+      heroSubtitle: period.heroSubtitle,
+      bars: period.bars,
+      xAxisTicks: period.xAxisTicks,
+      defaultMaxY: period.defaultMaxY,
+      summaryItems: period.summaryItems,
+      extraCards: [_buildQuickAddCard(c)],
+      aboutContent: AboutMetricContent.water,
+      dataSourceLabel: miResolveDataSourceLabel(profile?.displayName),
+      loading: _loading,
     );
   }
 }

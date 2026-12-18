@@ -180,8 +180,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(askTempoTapped, true);
 
-    // Verify modern chat icon on Ask Tempo orb & outline->filled Nutrition icon parity
-    expect(find.byIcon(CupertinoIcons.chat_bubble_text_fill), findsOneWidget);
+    // Verify modern jiggicons bot icon on Ask Tempo orb & outline->filled Nutrition icon parity
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('ask_tempo_fab')),
+        matching: find.byType(TempoJiggIcon),
+      ),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.eco_outlined), findsOneWidget);
 
     await tester.pumpWidget(

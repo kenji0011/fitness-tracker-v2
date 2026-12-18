@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,16 +13,17 @@ import '../services/goal_completion_service.dart';
 import '../services/step_counter_sync.dart';
 import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
-import '../widgets/bitchord_segmented_slider.dart';
 import '../widgets/ios_popover_menu.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/step_accuracy_warning_sheet.dart';
 import '../widgets/tempo_dither_wave_overlay.dart';
-import '../widgets/tempo_morph_calendar.dart';
+import '../widgets/tempo_metric_date_selector.dart';
+import '../widgets/tempo_mi_metric_scaffold.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_toast.dart';
+import 'about_metric_screen.dart';
 import 'history_calendar_screen.dart';
 
 enum TempoMetricKind {
@@ -41,11 +41,8 @@ class _MetricPoint {
   const _MetricPoint({required this.date, required this.value});
 }
 
-/// Unified detail page for Calories, Steps, Activity, Waist, and 7-Day Burn,
-/// aligned with Activity Stats, Water, Weight, and Sleep:
-/// centered header + calendar picker, Latest | Week | M | Y segmented switcher,
-/// goal progress bar, animated trend chart, editable daily target, and separate
-/// Data source and About cards.
+/// Unified Mi Fitness-inspired detail page for Calories, Steps, Active time,
+/// Waist, and 7-Day Burn.
 class MetricDetailScreen extends StatefulWidget {
   final TempoMetricKind kind;
   final DateTime? initialDate;
@@ -61,17 +58,17 @@ class MetricDetailScreen extends StatefulWidget {
 }
 
 class _MetricDetailScreenState extends State<MetricDetailScreen> {
-  static const List<String> _tabs = ['Latest', 'Week', 'M', 'Y'];
-
   final TempoRustDb _db = TempoRustDb.instance;
   final GlobalKey _moreButtonKey = GlobalKey();
   final GlobalKey _dateButtonKey = GlobalKey();
   final TempoDitherWaveController _liveStepsWaveController =
       TempoDitherWaveController();
 
-  int _selectedTab = 0; // 0 = Latest, 1 = Week, 2 = M, 3 = Y
+  int _selectedTab = 0; // 0 = Latest, 1 = Week, 2 = M
   late DateTime _anchorDate;
   List<_MetricPoint> _allPoints = [];
+  List<int> _hourlySteps = List<int>.filled(24, 0);
+  List<LocalCompletedWorkout> _workouts = [];
   double? _customWaistTargetCm;
   bool _liveStepsEnabled = false;
   bool _loading = true;
@@ -85,24 +82,9 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
       case TempoMetricKind.steps:
         return 'Steps';
       case TempoMetricKind.minutes:
-        return 'Activity';
+        return 'Active time';
       case TempoMetricKind.burn:
         return '7-Day Burn';
-    }
-  }
-
-  String get _cardTitle {
-    switch (widget.kind) {
-      case TempoMetricKind.waist:
-        return 'Waist measurement';
-      case TempoMetricKind.calories:
-        return 'Active calories';
-      case TempoMetricKind.steps:
-        return 'Daily steps';
-      case TempoMetricKind.minutes:
-        return 'Activity time';
-      case TempoMetricKind.burn:
-        return 'Energy burn';
     }
   }
 
@@ -116,7 +98,7 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
       case TempoMetricKind.steps:
         return 'steps';
       case TempoMetricKind.minutes:
-        return 'min';
+        return 'mins';
     }
   }
 
@@ -150,9 +132,21 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     }
   }
 
-  bool get _isInteger => widget.kind != TempoMetricKind.waist;
+  AboutMetricContent get _aboutContent {
+    switch (widget.kind) {
+      case TempoMetricKind.waist:
+        return AboutMetricContent.waist;
+      case TempoMetricKind.calories:
+      case TempoMetricKind.burn:
+        return AboutMetricContent.calories;
+      case TempoMetricKind.steps:
+        return AboutMetricContent.steps;
+      case TempoMetricKind.minutes:
+        return AboutMetricContent.activeTime;
+    }
+  }
 
-  bool get _showProgressBar => widget.kind != TempoMetricKind.waist;
+  bool get _isInteger => widget.kind != TempoMetricKind.waist;
 
   double get _stepSize {
     switch (widget.kind) {
@@ -184,45 +178,6 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     }
   }
 
-  String get _averageCaption {
-    switch (_selectedTab) {
-      case 1:
-        return '7-day average';
-      case 2:
-        return '30-day average';
-      case 3:
-        return '12-month average';
-      default:
-        return 'Overall average';
-    }
-  }
-
-  List<String> _aboutParagraphs() {
-    switch (widget.kind) {
-      case TempoMetricKind.waist:
-        return const [
-          'Waist circumference measures the distance around the narrowest part of your midsection.',
-          'Tracking it over time helps show changes in body composition beyond what scale weight alone reflects.',
-        ];
-      case TempoMetricKind.calories:
-      case TempoMetricKind.burn:
-        return const [
-          'Active calories measure the energy your body burns through physical movement, including workouts, walking, and everyday activity.',
-          'Tracking active calories helps you understand your daily energy output and stay consistent with your training.',
-        ];
-      case TempoMetricKind.steps:
-        return const [
-          'Steps count the total strides you take throughout the day using your phone motion sensor or manual entries.',
-          'Steady daily walking supports cardiovascular health, boosts energy, and aids recovery between workouts.',
-        ];
-      case TempoMetricKind.minutes:
-        return const [
-          'Activity time measures the minutes you spend in moderate to vigorous movement, such as brisk walking, running, cycling, or strength training.',
-          'Building regular active minutes each day improves endurance, strength, and overall fitness.',
-        ];
-    }
-  }
-
   @override
   void initState() {
     super.initState();
@@ -238,6 +193,22 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
   void dispose() {
     _liveStepsWaveController.dispose();
     super.dispose();
+  }
+
+  String _dayKey(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
+
+  Future<void> _loadHourlyStepsForAnchor() async {
+    if (widget.kind != TempoMetricKind.steps) return;
+    final pid = context.read<ActiveProfileProvider>().activeProfileId;
+    if (pid == null) return;
+    final buckets = await StepCounterSync.loadHourlySteps(
+      db: _db,
+      profileId: pid,
+      dateKey: _dayKey(_anchorDate),
+    );
+    if (mounted) {
+      setState(() => _hourlySteps = buckets);
+    }
   }
 
   Future<void> _toggleLiveSteps(bool wantEnabled) async {
@@ -295,11 +266,6 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     }
 
     try {
-      if (widget.kind == TempoMetricKind.steps) {
-        final live = await StepCounterSync.isLiveEnabled(pid);
-        if (mounted) _liveStepsEnabled = live;
-      }
-
       if (widget.kind == TempoMetricKind.waist) {
         final results = await Future.wait([
           _db.getBodyMetricHistory(pid, 'waist', limit: 365),
@@ -316,9 +282,26 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
           _loading = false;
         });
       } else {
-        final list = await _db.getDailyActivityHistory(pid, limit: 365);
+        final futures = <Future<dynamic>>[
+          _db.getDailyActivityHistory(pid, limit: 365),
+          if (widget.kind == TempoMetricKind.steps)
+            StepCounterSync.isLiveEnabled(pid),
+          if (widget.kind == TempoMetricKind.steps)
+            StepCounterSync.loadHourlySteps(
+              db: _db,
+              profileId: pid,
+              dateKey: _dayKey(_anchorDate),
+            ),
+          if (widget.kind == TempoMetricKind.calories ||
+              widget.kind == TempoMetricKind.burn ||
+              widget.kind == TempoMetricKind.minutes)
+            _db.getCompletedWorkouts(pid, limit: 120),
+        ];
+        final results = await Future.wait(futures);
         if (!mounted) return;
-        list.sort((a, b) => a.dateKey.compareTo(b.dateKey));
+
+        final list = (results[0] as List<LocalDailyActivity>)
+          ..sort((a, b) => a.dateKey.compareTo(b.dateKey));
         final mapped = <_MetricPoint>[];
         for (final d in list) {
           final v = switch (widget.kind) {
@@ -331,8 +314,15 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
             mapped.add(_MetricPoint(date: d.date, value: v));
           }
         }
+
         setState(() {
           _allPoints = mapped;
+          if (widget.kind == TempoMetricKind.steps) {
+            _liveStepsEnabled = results[1] as bool;
+            _hourlySteps = results[2] as List<int>;
+          } else if (results.length > 1) {
+            _workouts = results[1] as List<LocalCompletedWorkout>;
+          }
           _loading = false;
         });
       }
@@ -342,34 +332,31 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     }
   }
 
-  DateTime get _anchorEnd => DateTime(
-        _anchorDate.year,
-        _anchorDate.month,
-        _anchorDate.day,
-        23,
-        59,
-        59,
-      );
-
-  List<_MetricPoint> get _pointsUpToAnchor =>
-      _allPoints.where((p) => !p.date.isAfter(_anchorEnd)).toList();
-
-  List<_MetricPoint> get _windowPoints {
-    final upTo = _pointsUpToAnchor;
-    if (_selectedTab == 0) return upTo;
-    final days = _selectedTab == 1 ? 7 : (_selectedTab == 2 ? 30 : 365);
-    final start = DateTime(
-      _anchorDate.year,
-      _anchorDate.month,
-      _anchorDate.day,
-    ).subtract(Duration(days: days - 1));
-    return upTo.where((p) => !p.date.isBefore(start)).toList();
+  Map<String, double> get _dailyValueMap {
+    final map = <String, double>{};
+    for (final p in _allPoints) {
+      final k = _dayKey(p.date);
+      if (widget.kind == TempoMetricKind.waist) {
+        map[k] = p.value; // latest measurement on that day
+      } else {
+        map[k] = p.value;
+      }
+    }
+    return map;
   }
 
-  double _currentValue(LocalProfile? profile) {
-    final upTo = _pointsUpToAnchor;
-    if (upTo.isNotEmpty) return upTo.last.value;
-    if (widget.kind == TempoMetricKind.waist) return profile?.waistCm ?? 0;
+  double _valueOnAnchorDay(LocalProfile? profile) {
+    final k = _dayKey(_anchorDate);
+    final exact = _dailyValueMap[k];
+    if (exact != null) return exact;
+    if (widget.kind == TempoMetricKind.waist) {
+      final upTo = _allPoints.where((p) {
+        final d = DateTime(p.date.year, p.date.month, p.date.day);
+        return !d.isAfter(_anchorDate);
+      }).toList();
+      if (upTo.isNotEmpty) return upTo.last.value;
+      return profile?.waistCm ?? 0;
+    }
     return 0;
   }
 
@@ -389,24 +376,347 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     }
   }
 
+  double _strideMeters(LocalProfile? profile) {
+    final hCm = profile?.heightCm ?? 0;
+    if (hCm > 100 && hCm < 240) {
+      return (hCm * 0.415) / 100.0;
+    }
+    return 0.74;
+  }
+
+  ({String value, String unit}) _formatDistanceFromSteps(
+    double steps,
+    LocalProfile? profile,
+  ) {
+    final meters = steps * _strideMeters(profile);
+    if (meters < 1000) {
+      return (value: meters.round().toString(), unit: 'm');
+    }
+    return (value: (meters / 1000.0).toStringAsFixed(2), unit: 'km');
+  }
+
   String _formatVal(double v) {
     if (_isInteger) return NumberFormat('#,###').format(v.round());
     return v.toStringAsFixed(1);
   }
 
-  String _formatDateLabel(DateTime dt) {
-    final now = DateTime.now();
-    if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
-      return 'Today';
+  ({
+    List<TempoMiChartBar> bars,
+    List<({int index, String label})> xTicks,
+    String heroValue,
+    List<TempoMiSummaryItem> summaryItems,
+  }) _buildPeriodData(LocalProfile? profile) {
+    final dailyMap = _dailyValueMap;
+    final dayKey = _dayKey(_anchorDate);
+
+    // ── LATEST (24 hourly buckets 00:00..24:00) ──────────────────────────
+    if (_selectedTab == 0) {
+      final hourly = List<double>.filled(24, 0);
+      final dayTotal = _valueOnAnchorDay(profile);
+
+      if (widget.kind == TempoMetricKind.steps) {
+        int bucketSum = 0;
+        for (int h = 0; h < 24; h++) {
+          hourly[h] = _hourlySteps[h].toDouble();
+          bucketSum += _hourlySteps[h];
+        }
+        // If total daily steps exceed recorded hourly buckets (e.g. manual log
+        // or pre-upgrade steps), place the remainder in the current/midday slot.
+        if (dayTotal > bucketSum) {
+          final now = DateTime.now();
+          final slot = (dayKey == _dayKey(now)) ? now.hour : 12;
+          hourly[slot] += (dayTotal - bucketSum);
+        }
+      } else if (widget.kind == TempoMetricKind.waist) {
+        for (final p in _allPoints) {
+          if (_dayKey(p.date) == dayKey) {
+            hourly[p.date.hour] = p.value;
+          }
+        }
+      } else {
+        double workoutSum = 0;
+        for (final w in _workouts) {
+          final local = w.completedAt.toLocal();
+          if (_dayKey(local) != dayKey) continue;
+          final v = widget.kind == TempoMetricKind.minutes
+              ? (w.actualDurationSec / 60.0)
+              : w.caloriesBurned.toDouble();
+          if (v > 0) {
+            hourly[local.hour] += v;
+            workoutSum += v;
+          }
+        }
+        if (dayTotal > workoutSum) {
+          final now = DateTime.now();
+          final slot = (dayKey == _dayKey(now)) ? now.hour : 12;
+          hourly[slot] += (dayTotal - workoutSum);
+        }
+      }
+
+      final bars = List.generate(24, (h) {
+        final hh = h.toString().padLeft(2, '0');
+        final nextHh = ((h + 1) % 24).toString().padLeft(2, '0');
+        final v = hourly[h];
+        return TempoMiChartBar(
+          value: v,
+          xLabel: '$hh:00',
+          inspectSubtitle: '${DateFormat('MM/dd/yyyy').format(_anchorDate)} · $hh:00–$nextHh:00',
+          inspectValue: v > 0 ? _formatVal(v) : '0',
+        );
+      });
+
+      const ticks = [
+        (index: 0, label: '00:00'),
+        (index: 6, label: '06:00'),
+        (index: 12, label: '12:00'),
+        (index: 18, label: '18:00'),
+        (index: 24, label: '24:00'),
+      ];
+
+      final goalVal = _goalValue(profile);
+      final List<TempoMiSummaryItem> items;
+      if (widget.kind == TempoMetricKind.steps) {
+        final dist = _formatDistanceFromSteps(dayTotal, profile);
+        items = [
+          TempoMiSummaryItem(
+            value: _formatVal(dayTotal),
+            unit: 'steps',
+            label: 'Steps',
+          ),
+          TempoMiSummaryItem(
+            value: dist.value,
+            unit: dist.unit,
+            label: 'Distance',
+            showInfoIcon: true,
+            onTap: () => _showDistanceInfoSheet(profile),
+          ),
+        ];
+      } else if (widget.kind == TempoMetricKind.waist) {
+        items = [
+          TempoMiSummaryItem(
+            value: dayTotal > 0 ? _formatVal(dayTotal) : '--',
+            unit: _unit,
+            label: 'Latest',
+          ),
+          TempoMiSummaryItem(
+            value: _formatVal(goalVal),
+            unit: _unit,
+            label: 'Target waist',
+            showEditChevron: true,
+            onTap: _openGoalSheet,
+          ),
+        ];
+      } else {
+        items = [
+          TempoMiSummaryItem(
+            value: _formatVal(dayTotal),
+            unit: _unit,
+            label: 'Total',
+          ),
+          TempoMiSummaryItem(
+            value: _formatVal(goalVal),
+            unit: _unit,
+            label: 'Daily goal',
+            showEditChevron: true,
+            onTap: _openGoalSheet,
+          ),
+        ];
+      }
+
+      return (
+        bars: bars,
+        xTicks: ticks,
+        heroValue: (widget.kind == TempoMetricKind.waist && dayTotal <= 0)
+            ? '--'
+            : _formatVal(dayTotal),
+        summaryItems: items,
+      );
     }
-    return DateFormat('MMM d, yyyy').format(dt);
+
+    // ── WEEK (Mon–Sun) or MONTH (Day 1..lastDay) ─────────────────────────
+    final List<DateTime> dates;
+    final List<({int index, String label})> xTicks;
+
+    if (_selectedTab == 1) {
+      final mon = miWeekStartMonday(_anchorDate);
+      dates = List.generate(7, (i) => mon.add(Duration(days: i)));
+      const wkLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      xTicks = List.generate(7, (i) => (index: i, label: wkLabels[i]));
+    } else {
+      final daysInMonth =
+          DateUtils.getDaysInMonth(_anchorDate.year, _anchorDate.month);
+      dates = List.generate(
+        daysInMonth,
+        (i) => DateTime(_anchorDate.year, _anchorDate.month, i + 1),
+      );
+      xTicks = [
+        const (index: 0, label: '1'),
+        const (index: 7, label: '8'),
+        const (index: 14, label: '15'),
+        const (index: 21, label: '22'),
+        (index: daysInMonth - 1, label: '$daysInMonth'),
+      ];
+    }
+
+    final bars = <TempoMiChartBar>[];
+    final nonZeroValues = <double>[];
+    double total = 0;
+
+    for (final d in dates) {
+      final v = dailyMap[_dayKey(d)] ?? 0;
+      if (v > 0) {
+        total += v;
+        nonZeroValues.add(v);
+      }
+      bars.add(
+        TempoMiChartBar(
+          value: v,
+          xLabel: _selectedTab == 1
+              ? DateFormat('EEE').format(d)
+              : '${d.day}',
+          inspectSubtitle: DateFormat('MM/dd/yyyy').format(d),
+          inspectValue: v > 0 ? _formatVal(v) : '0',
+        ),
+      );
+    }
+
+    final avg = nonZeroValues.isEmpty ? 0.0 : total / nonZeroValues.length;
+    final List<TempoMiSummaryItem> items;
+    final String heroVal;
+
+    if (widget.kind == TempoMetricKind.steps) {
+      heroVal = _formatVal(total);
+      final totalDist = _formatDistanceFromSteps(total, profile);
+      final avgDist = _formatDistanceFromSteps(avg, profile);
+      items = [
+        TempoMiSummaryItem(
+          value: _formatVal(total),
+          unit: 'steps',
+          label: 'Total steps',
+        ),
+        TempoMiSummaryItem(
+          value: totalDist.value,
+          unit: totalDist.unit,
+          label: 'Total distance',
+          showInfoIcon: true,
+          onTap: () => _showDistanceInfoSheet(profile),
+        ),
+        TempoMiSummaryItem(
+          value: _formatVal(avg),
+          unit: 'steps',
+          label: 'Avg steps',
+        ),
+        TempoMiSummaryItem(
+          value: avgDist.value,
+          unit: avgDist.unit,
+          label: 'Avg distance',
+          showInfoIcon: true,
+          onTap: () => _showDistanceInfoSheet(profile),
+        ),
+      ];
+    } else if (widget.kind == TempoMetricKind.waist) {
+      heroVal = nonZeroValues.isEmpty ? '--' : _formatVal(avg);
+      final delta = nonZeroValues.length >= 2
+          ? nonZeroValues.last - nonZeroValues.first
+          : 0.0;
+      final deltaStr = nonZeroValues.length >= 2
+          ? '${delta > 0 ? '+' : ''}${delta.toStringAsFixed(1)}'
+          : '0.0';
+      items = [
+        TempoMiSummaryItem(
+          value: nonZeroValues.isEmpty ? '--' : _formatVal(avg),
+          unit: _unit,
+          label: 'Average',
+        ),
+        TempoMiSummaryItem(
+          value: deltaStr,
+          unit: _unit,
+          label: 'Change',
+        ),
+      ];
+    } else {
+      heroVal = _formatVal(total);
+      items = [
+        TempoMiSummaryItem(
+          value: _formatVal(total),
+          unit: _unit,
+          label: 'Total',
+        ),
+        TempoMiSummaryItem(
+          value: _formatVal(avg),
+          unit: _unit,
+          label: 'Average',
+        ),
+      ];
+    }
+
+    return (
+      bars: bars,
+      xTicks: xTicks,
+      heroValue: heroVal,
+      summaryItems: items,
+    );
+  }
+
+  void _showDistanceInfoSheet(LocalProfile? profile) {
+    HapticFeedback.selectionClick();
+    final stride = _strideMeters(profile);
+    showTempoSheet<void>(
+      context: context,
+      backgroundColor: AppColors.of(context, listen: false).card,
+      borderRadius: 28,
+      showDragHandle: true,
+      builder: (ctx) {
+        final mc = AppColors.of(ctx);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            10,
+            22,
+            MediaQuery.paddingOf(ctx).bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Estimated distance',
+                style: TextStyle(
+                  color: mc.textPrimary,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Distance is estimated from your step count using a ${stride.toStringAsFixed(2)} m stride length${(profile?.heightCm ?? 0) > 100 ? ' calibrated to your height (${profile!.heightCm.round()} cm)' : ''}.',
+                style: TextStyle(
+                  color: mc.textSecondary,
+                  fontSize: 14.5,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 18),
+              TempoLiquidButton(
+                primary: false,
+                height: 48,
+                borderRadius: 999,
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text(
+                  'Got it',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _pickAnchorDate() async {
     HapticFeedback.selectionClick();
-    final recordedKeys = _allPoints
-        .map((p) => DateFormat('yyyy-MM-dd').format(p.date))
-        .toSet();
+    final recordedKeys = _allPoints.map((p) => _dayKey(p.date)).toSet();
     final result = await pushTempoMorphRoute<HistoryCalendarSelection>(
       context: context,
       sourceKey: _dateButtonKey,
@@ -415,6 +725,7 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
         initialDate: _anchorDate,
         initialModeIndex: _selectedTab,
         recordedDateKeys: recordedKeys,
+        showYearMode: false,
       ),
     );
     if (result != null && mounted) {
@@ -424,8 +735,9 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
           result.date.month,
           result.date.day,
         );
-        _selectedTab = result.modeIndex;
+        _selectedTab = result.modeIndex.clamp(0, 2);
       });
+      await _loadHourlyStepsForAnchor();
     }
   }
 
@@ -435,7 +747,7 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     final profile = profileProvider.activeProfile;
     if (pid == null) return;
 
-    double initVal = _currentValue(profile);
+    double initVal = _valueOnAnchorDay(profile);
     if (initVal <= 0) {
       initVal = switch (widget.kind) {
         TempoMetricKind.waist => 78.0,
@@ -476,7 +788,7 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
       now.hour,
       now.minute,
     );
-    final dateKey = DateFormat('yyyy-MM-dd').format(selectedDate);
+    final dateKey = _dayKey(selectedDate);
 
     try {
       if (widget.kind == TempoMetricKind.waist) {
@@ -560,13 +872,6 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
         maxVal: _maxVal,
         stepSize: _stepSize,
         isInteger: _isInteger,
-        presets: switch (widget.kind) {
-          TempoMetricKind.waist => const [70.0, 75.0, 80.0, 85.0],
-          TempoMetricKind.steps => const [5000.0, 7500.0, 10000.0, 12000.0],
-          TempoMetricKind.minutes => const [30.0, 45.0, 60.0, 90.0],
-          TempoMetricKind.calories || TempoMetricKind.burn =>
-            const [400.0, 600.0, 800.0, 1000.0],
-        },
       ),
     );
 
@@ -591,93 +896,7 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
     if (mounted) showTempoToast(context, 'Goal updated');
   }
 
-  void _openAboutSheet() {
-    HapticFeedback.selectionClick();
-    final paragraphs = _aboutParagraphs();
-    showTempoSheet<void>(
-      context: context,
-      backgroundColor: AppColors.of(context, listen: false).card,
-      borderRadius: 28,
-      showDragHandle: true,
-      builder: (ctx) {
-        final mc = AppColors.of(ctx);
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            22,
-            8,
-            22,
-            MediaQuery.paddingOf(ctx).bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: _badgeColor,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      _badgeIcon,
-                      color: Colors.white,
-                      size: 17,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'About',
-                      style: TextStyle(
-                        color: mc.textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              for (int i = 0; i < paragraphs.length; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
-                Text(
-                  paragraphs[i],
-                  style: TextStyle(
-                    color: mc.textSecondary,
-                    fontSize: 14.5,
-                    height: 1.55,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 22),
-              TempoLiquidButton(
-                primary: false,
-                height: 50,
-                borderRadius: 999,
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text(
-                  'Close',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  void _openDataSourceSheet({String title = 'Data source'}) {
+  void _openRecordsSheet() {
     HapticFeedback.selectionClick();
     final history = _allPoints.reversed.toList();
     showTempoSheet<void>(
@@ -696,7 +915,7 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                 child: Text(
-                  title,
+                  '$_title records',
                   style: TextStyle(
                     color: mc.textPrimary,
                     fontSize: 20,
@@ -780,623 +999,45 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
           onTap: _openAddSheet,
         ),
         TempoPopoverAction(
-          label: 'Daily goal',
+          label: widget.kind == TempoMetricKind.waist
+              ? 'Target waist'
+              : 'Daily goal',
           onTap: _openGoalSheet,
+        ),
+        TempoPopoverAction(
+          label: 'View records',
+          onTap: _openRecordsSheet,
         ),
       ],
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final profile = context.watch<ActiveProfileProvider>().activeProfile;
-    final upTo = _pointsUpToAnchor;
-    final windowPts = _windowPoints;
-    final currentVal = _currentValue(profile);
-    final goalVal = _goalValue(profile);
-    final latestDate = upTo.isNotEmpty ? upTo.last.date : null;
-    final avgVal = windowPts.isNotEmpty
-        ? windowPts.fold<double>(0, (s, p) => s + p.value) / windowPts.length
-        : 0.0;
-    final goalProgress =
-        (currentVal > 0 && goalVal > 0) ? (currentVal / goalVal).clamp(0.0, 1.0) : 0.0;
-    final goalPct = (currentVal > 0 && goalVal > 0)
-        ? ((currentVal / goalVal) * 100).round().clamp(0, 999)
-        : 0;
-    final remainingVal = math.max(0.0, goalVal - currentVal);
-    final goalReached = _showProgressBar && goalVal > 0 && currentVal >= goalVal;
-
-    return Scaffold(
-      backgroundColor: c.scaffold,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // Centered top bar aligned with ActivityStatsScreen
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TempoGlassCircleButton(
-                        icon: TempoBackChevron(color: c.textPrimary, size: 22),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 58),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          GestureDetector(
-                            key: _dateButtonKey,
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _pickAnchorDate,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox(width: 20),
-                                Flexible(
-                                  child: Text(
-                                    DateFormat('MMMM d, yyyy')
-                                        .format(_anchorDate),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.arrow_drop_down_rounded,
-                                  size: 18,
-                                  color: c.textSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TempoGlassCircleButton(
-                        key: _moreButtonKey,
-                        tooltip: 'Quick actions',
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          size: 22,
-                          color: c.textPrimary,
-                        ),
-                        onPressed: _openMoreMenu,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // 4-Segment BitChord Liquid Glass Sliding Timeframe Pill (Latest | Week | M | Y)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 2, 18, 16),
-              child: BitChordSegmentedSlider(
-                labels: _tabs,
-                selectedIndex: _selectedTab,
-                onChanged: (idx) => setState(() => _selectedTab = idx),
-              ),
-            ),
-
-            Expanded(
-              child: _loading
-                  ? Center(child: CupertinoActivityIndicator(color: c.accent))
-                  : RefreshIndicator(
-                      color: _badgeColor,
-                      onRefresh: () => _load(showSpinner: false),
-                      child: ListView(
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        padding: EdgeInsets.fromLTRB(
-                          18,
-                          0,
-                          18,
-                          MediaQuery.paddingOf(context).bottom + 32,
-                        ),
-                        children: [
-                          // Card 1: Primary Metric + Goal Progress + Animated Trend Graph
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: _badgeColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        _badgeIcon,
-                                        color: Colors.white,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        _cardTitle,
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16.5,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 20),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.baseline,
-                                            textBaseline:
-                                                TextBaseline.alphabetic,
-                                            children: [
-                                              Flexible(
-                                                child: TweenAnimationBuilder<
-                                                    double>(
-                                                  tween: Tween<double>(
-                                                    begin: 0,
-                                                    end: currentVal,
-                                                  ),
-                                                  duration: const Duration(
-                                                    milliseconds: 420,
-                                                  ),
-                                                  curve: Curves.easeOutCubic,
-                                                  builder: (_, v, __) => Text(
-                                                    currentVal > 0
-                                                        ? _formatVal(v)
-                                                        : '--',
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: c.textPrimary,
-                                                      fontSize: 34,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      letterSpacing: -1.0,
-                                                      fontFeatures: const [
-                                                        FontFeature
-                                                            .tabularFigures(),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Text(
-                                                _unit,
-                                                style: TextStyle(
-                                                  color: c.textSecondary,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 5),
-                                          Text(
-                                            latestDate != null
-                                                ? _formatDateLabel(latestDate)
-                                                : 'No entries yet',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 13,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            avgVal > 0
-                                                ? '${_formatVal(avgVal)} $_unit'
-                                                : '-- $_unit',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: c.textPrimary,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: -0.4,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            _averageCaption,
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (_showProgressBar && goalVal > 0) ...[
-                                  const SizedBox(height: 16),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(99),
-                                    child: TweenAnimationBuilder<double>(
-                                      tween: Tween<double>(
-                                        begin: 0,
-                                        end: goalProgress,
-                                      ),
-                                      duration:
-                                          const Duration(milliseconds: 420),
-                                      curve: Curves.easeOutCubic,
-                                      builder: (_, v, __) =>
-                                          LinearProgressIndicator(
-                                        value: v,
-                                        minHeight: 7,
-                                        backgroundColor: c.divider,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                          _badgeColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                                AnimatedSize(
-                                  duration: const Duration(milliseconds: 280),
-                                  curve: Curves.easeOutCubic,
-                                  child: _selectedTab == 0
-                                      ? const SizedBox.shrink()
-                                      : Padding(
-                                          padding:
-                                              const EdgeInsets.only(top: 22),
-                                          child: _MetricTrendChart(
-                                            points: windowPts,
-                                            lineColor: _badgeColor,
-                                            unit: _unit,
-                                            isInteger: _isInteger,
-                                            goalLine: goalVal > 0
-                                                ? goalVal
-                                                : null,
-                                          ),
-                                        ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 2: Daily Target / Goal (tappable to edit)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: const EdgeInsets.all(20),
-                            onTap: _openGoalSheet,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: _badgeColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        CupertinoIcons.scope,
-                                        color: Colors.white,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        widget.kind == TempoMetricKind.waist
-                                            ? 'Target goal'
-                                            : 'Daily target',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16.5,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      'Edit',
-                                      style: TextStyle(
-                                        color: c.textTertiary,
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      CupertinoIcons.chevron_right,
-                                      size: 15,
-                                      color: c.textTertiary,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                Divider(height: 1, color: c.divider),
-                                const SizedBox(height: 16),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            '${_formatVal(goalVal)} $_unit',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: c.textPrimary,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w600,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            widget.kind == TempoMetricKind.waist
-                                                ? 'Target waist'
-                                                : 'Daily goal',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 12.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      width: 1,
-                                      height: 36,
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                      ),
-                                      color: c.divider,
-                                    ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            _showProgressBar
-                                                ? (goalReached
-                                                    ? 'Reached'
-                                                    : '${_formatVal(remainingVal)} $_unit')
-                                                : (currentVal > 0
-                                                    ? '$goalPct%'
-                                                    : '--'),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: goalReached
-                                                  ? _badgeColor
-                                                  : c.textPrimary,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w600,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            _showProgressBar
-                                                ? (goalReached
-                                                    ? 'Target status'
-                                                    : 'To reach goal')
-                                                : 'Of target',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 12.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          if (widget.kind == TempoMetricKind.steps) ...[
-                            TempoDitherWaveCard(
-                              controller: _liveStepsWaveController,
-                              borderRadius: 24,
-                              child: AppleCard(
-                                borderRadius: 24,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 14,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: _badgeColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(
-                                        Icons.directions_walk_rounded,
-                                        color: Colors.white,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Text(
-                                        'Live step counter',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.15,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    CupertinoSwitch(
-                                      activeTrackColor: c.accent,
-                                      value: _liveStepsEnabled,
-                                      onChanged: _toggleLiveSteps,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-
-                          // Card 3: Data source (standalone card)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: EdgeInsets.zero,
-                            child: _MetricActionRow(
-                              borderRadius: BorderRadius.circular(24),
-                              icon: CupertinoIcons.layers_alt_fill,
-                              iconBackground: _badgeColor,
-                              iconColor: Colors.white,
-                              title: 'Data source',
-                              trailingText: _allPoints.isNotEmpty
-                                  ? '${_allPoints.length}'
-                                  : null,
-                              onTap: _openDataSourceSheet,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 4: About (standalone card)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: EdgeInsets.zero,
-                            child: _MetricActionRow(
-                              borderRadius: BorderRadius.circular(24),
-                              icon: CupertinoIcons.info,
-                              iconBackground: _badgeColor,
-                              iconColor: Colors.white,
-                              title: 'About',
-                              onTap: _openAboutSheet,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MetricActionRow extends StatelessWidget {
-  final BorderRadius borderRadius;
-  final IconData icon;
-  final Color iconBackground;
-  final Color iconColor;
-  final String title;
-  final String? trailingText;
-  final VoidCallback onTap;
-
-  const _MetricActionRow({
-    required this.borderRadius,
-    required this.icon,
-    required this.iconBackground,
-    required this.iconColor,
-    required this.title,
-    this.trailingText,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return InkWell(
-      borderRadius: borderRadius,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+  Widget _buildLiveStepsCard(AppColors c) {
+    return TempoDitherWaveCard(
+      controller: _liveStepsWaveController,
+      borderRadius: 22,
+      child: AppleCard(
+        borderRadius: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Row(
           children: [
             Container(
               width: 32,
               height: 32,
               decoration: BoxDecoration(
-                color: iconBackground,
+                color: _badgeColor,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: iconColor, size: 17),
+              child: const Icon(
+                Icons.directions_walk_rounded,
+                color: Colors.white,
+                size: 17,
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Text(
-                title,
+                'Live step counter',
                 style: TextStyle(
                   color: c.textPrimary,
                   fontSize: 16,
@@ -1405,26 +1046,63 @@ class _MetricActionRow extends StatelessWidget {
                 ),
               ),
             ),
-            if (trailingText != null) ...[
-              Text(
-                trailingText!,
-                style: TextStyle(
-                  color: c.textTertiary,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 6),
-            ],
-            Icon(
-              CupertinoIcons.chevron_right,
-              size: 16,
-              color: c.textTertiary,
+            const SizedBox(width: 10),
+            CupertinoSwitch(
+              activeTrackColor: c.accent,
+              value: _liveStepsEnabled,
+              onChanged: _toggleLiveSteps,
             ),
           ],
         ),
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final profile = context.watch<ActiveProfileProvider>().activeProfile;
+    final period = _buildPeriodData(profile);
+
+    return TempoMiMetricScaffold(
+      title: _title,
+      accentColor: _badgeColor,
+      selectedTab: _selectedTab,
+      onTabChanged: (idx) => setState(() => _selectedTab = idx),
+      anchorDate: _anchorDate,
+      dateButtonKey: _dateButtonKey,
+      onPickDate: _pickAnchorDate,
+      trailingActions: [
+        TempoGlassCircleButton(
+          key: _moreButtonKey,
+          tooltip: 'Quick actions',
+          icon: Icon(
+            CupertinoIcons.add,
+            size: 22,
+            color: c.textPrimary,
+          ),
+          onPressed: _openMoreMenu,
+        ),
+      ],
+      heroValue: period.heroValue,
+      heroUnit: _unit,
+      heroSubtitle: miFormatPeriodLabel(_anchorDate, _selectedTab),
+      bars: period.bars,
+      xAxisTicks: period.xTicks,
+      autoScaleMin: widget.kind == TempoMetricKind.waist,
+      integerYAxis: _isInteger,
+      defaultMaxY: switch (widget.kind) {
+        TempoMetricKind.steps => 60,
+        TempoMetricKind.waist => 100,
+        _ => 4,
+      },
+      summaryItems: period.summaryItems,
+      extraCards: [
+        if (widget.kind == TempoMetricKind.steps) _buildLiveStepsCard(c),
+      ],
+      aboutContent: _aboutContent,
+      dataSourceLabel: miResolveDataSourceLabel(profile?.displayName),
+      loading: _loading,
     );
   }
 }
@@ -1463,17 +1141,19 @@ class _AddMetricSheetBody extends StatefulWidget {
 class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
   late final TextEditingController _ctrl;
   late DateTime _selectedDate;
-  final GlobalKey _datePillKey = GlobalKey();
+
+  String _fmt(double v) =>
+      widget.isInteger ? v.round().toString() : v.toStringAsFixed(1);
 
   @override
   void initState() {
     super.initState();
-    _ctrl = TextEditingController(
-      text: widget.isInteger
-          ? widget.initialValue.round().toString()
-          : widget.initialValue.toStringAsFixed(1),
+    _ctrl = TextEditingController(text: _fmt(widget.initialValue));
+    _selectedDate = DateTime(
+      widget.initialDate.year,
+      widget.initialDate.month,
+      widget.initialDate.day,
     );
-    _selectedDate = widget.initialDate;
   }
 
   @override
@@ -1486,14 +1166,14 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
     HapticFeedback.selectionClick();
     final cur = double.tryParse(_ctrl.text.trim()) ?? widget.initialValue;
     final next = (cur + delta).clamp(widget.minVal, widget.maxVal);
-    _ctrl.text =
-        widget.isInteger ? next.round().toString() : next.toStringAsFixed(1);
+    _ctrl.text = _fmt(next);
     setState(() {});
   }
 
   void _submit() {
-    final val = double.tryParse(_ctrl.text.trim());
-    if (val == null || val < widget.minVal || val > widget.maxVal) {
+    HapticFeedback.lightImpact();
+    final parsed = double.tryParse(_ctrl.text.trim());
+    if (parsed == null || parsed <= 0 || parsed > widget.maxVal) {
       showTempoToast(
         context,
         'Enter a valid value in ${widget.unit}',
@@ -1501,7 +1181,7 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
       );
       return;
     }
-    Navigator.of(context).pop((value: val, date: _selectedDate));
+    Navigator.of(context).pop((value: parsed, date: _selectedDate));
   }
 
   @override
@@ -1513,7 +1193,7 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
     );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(22, 10, 22, bottomInset + 24),
+      padding: EdgeInsets.fromLTRB(20, 12, 20, bottomInset + 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1571,6 +1251,7 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
                       TextField(
                         controller: _ctrl,
                         textAlign: TextAlign.center,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.numberWithOptions(
                           decimal: !widget.isInteger,
                         ),
@@ -1616,61 +1297,14 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
             ),
           ),
           const SizedBox(height: 14),
-          TempoLiquidButton(
-            key: _datePillKey,
-            primary: false,
-            borderRadius: 18,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            onPressed: () async {
-              HapticFeedback.selectionClick();
-              final now = DateTime.now();
-              final d = await showTempoMorphCalendar(
-                context: context,
-                anchorKey: _datePillKey,
-                initialDate: _selectedDate.isAfter(now) ? now : _selectedDate,
-                firstDate: DateTime(2020),
-                lastDate: now,
-                accentColor: widget.badgeColor,
-                sourceBorderRadius: 18,
-              );
-              if (d != null && mounted) {
-                setState(() => _selectedDate = d);
-              }
-            },
-            child: Row(
-              children: [
-                Icon(
-                  CupertinoIcons.calendar,
-                  size: 18,
-                  color: mc.textSecondary,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'Date',
-                  style: TextStyle(
-                    color: mc.textSecondary,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  DateFormat('MMMM d, yyyy').format(_selectedDate),
-                  style: TextStyle(
-                    color: mc.textPrimary,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+          TempoMetricDateSelector(
+            selectedDate: _selectedDate,
+            accentColor: widget.badgeColor,
+            onDateChanged: (d) => setState(() => _selectedDate = d),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           TempoBouncyButton(
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              _submit();
-            },
+            onPressed: _submit,
             child: Text(widget.saveLabel),
           ),
         ],
@@ -1690,7 +1324,6 @@ class _GoalMetricSheetBody extends StatefulWidget {
   final double maxVal;
   final double stepSize;
   final bool isInteger;
-  final List<double> presets;
 
   const _GoalMetricSheetBody({
     required this.title,
@@ -1703,7 +1336,6 @@ class _GoalMetricSheetBody extends StatefulWidget {
     required this.maxVal,
     required this.stepSize,
     required this.isInteger,
-    required this.presets,
   });
 
   @override
@@ -1713,14 +1345,13 @@ class _GoalMetricSheetBody extends StatefulWidget {
 class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
   late final TextEditingController _ctrl;
 
+  String _fmt(double v) =>
+      widget.isInteger ? v.round().toString() : v.toStringAsFixed(1);
+
   @override
   void initState() {
     super.initState();
-    _ctrl = TextEditingController(
-      text: widget.isInteger
-          ? widget.initialGoal.round().toString()
-          : widget.initialGoal.toStringAsFixed(1),
-    );
+    _ctrl = TextEditingController(text: _fmt(widget.initialGoal));
   }
 
   @override
@@ -1729,23 +1360,13 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
     super.dispose();
   }
 
-  double get _currentVal =>
-      double.tryParse(_ctrl.text.trim()) ?? widget.initialGoal;
-
-  void _setVal(double nextVal) {
+  void _adjust(double delta) {
     HapticFeedback.selectionClick();
-    final clamped = nextVal.clamp(widget.minVal, widget.maxVal);
-    _ctrl.text = widget.isInteger
-        ? clamped.round().toString()
-        : clamped.toStringAsFixed(1);
+    final cur = double.tryParse(_ctrl.text.trim()) ?? widget.initialGoal;
+    final next = (cur + delta).clamp(widget.minVal, widget.maxVal);
+    _ctrl.text = _fmt(next);
     setState(() {});
   }
-
-  void _adjust(double delta) => _setVal(_currentVal + delta);
-
-  String _formatPreset(double val) => widget.isInteger
-      ? NumberFormat('#,###').format(val.round())
-      : val.toStringAsFixed(1);
 
   void _submit() {
     HapticFeedback.lightImpact();
@@ -1768,7 +1389,6 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
       MediaQuery.viewInsetsOf(context).bottom,
       MediaQuery.paddingOf(context).bottom,
     );
-    final current = _currentVal;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(22, 10, 22, bottomInset + 24),
@@ -1776,7 +1396,6 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Editorial icon-anchored modal header
           Row(
             children: [
               Container(
@@ -1819,8 +1438,6 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
             ],
           ),
           const SizedBox(height: 20),
-
-          // Recessed pill stepper tray with circular Liquid Glass - / + buttons
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             decoration: BoxDecoration(
@@ -1893,66 +1510,6 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
               ],
             ),
           ),
-
-          if (widget.presets.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                for (int i = 0; i < widget.presets.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: Builder(
-                      builder: (_) {
-                        final p = widget.presets[i];
-                        final active = (current - p).abs() < 0.05;
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _setVal(p),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 170),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(vertical: 9),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? widget.badgeColor.withValues(
-                                      alpha: mc.isDark ? 0.24 : 0.14,
-                                    )
-                                  : mc.searchBg,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: active
-                                    ? widget.badgeColor.withValues(alpha: 0.55)
-                                    : mc.cardBorder,
-                                width: active ? 1.1 : 0.7,
-                              ),
-                            ),
-                            child: Text(
-                              _formatPreset(p),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: active
-                                    ? widget.badgeColor
-                                    : mc.textSecondary,
-                                fontSize: 12.5,
-                                fontWeight:
-                                    active ? FontWeight.w700 : FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-
           const SizedBox(height: 20),
           TempoBouncyButton(
             onPressed: _submit,
@@ -1960,156 +1517,6 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MetricTrendChart extends StatelessWidget {
-  final List<_MetricPoint> points;
-  final Color lineColor;
-  final String unit;
-  final bool isInteger;
-  final double? goalLine;
-
-  const _MetricTrendChart({
-    required this.points,
-    required this.lineColor,
-    required this.unit,
-    required this.isInteger,
-    this.goalLine,
-  });
-
-  String _fmt(double v) =>
-      isInteger ? NumberFormat('#,###').format(v.round()) : v.toStringAsFixed(1);
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    if (points.length < 2) {
-      return Container(
-        height: 132,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        decoration: BoxDecoration(
-          color: c.searchBg.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          points.isEmpty
-              ? 'No entries in this timeframe'
-              : 'Add one more entry in this timeframe to plot a trend',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: c.textTertiary, fontSize: 13),
-        ),
-      );
-    }
-
-    final vals = points.map((p) => p.value).toList();
-    final minV = vals.reduce((a, b) => a < b ? a : b);
-    final maxV = vals.reduce((a, b) => a > b ? a : b);
-    final ceilingV = goalLine != null ? math.max(maxV, goalLine!) : maxV;
-    final pad = ((ceilingV - minV) * 0.22).clamp(1.0, ceilingV * 0.25 + 5.0);
-
-    return Column(
-      children: [
-        SizedBox(
-          height: 146,
-          child: LineChart(
-            LineChartData(
-              minY: (minV - pad).clamp(0.0, double.infinity),
-              maxY: ceilingV + pad,
-              extraLinesData: goalLine != null
-                  ? ExtraLinesData(
-                      horizontalLines: [
-                        HorizontalLine(
-                          y: goalLine!,
-                          color: lineColor.withValues(alpha: 0.42),
-                          strokeWidth: 1.2,
-                          dashArray: const [4, 4],
-                        ),
-                      ],
-                    )
-                  : null,
-              gridData: FlGridData(
-                show: true,
-                drawVerticalLine: false,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: c.divider,
-                  strokeWidth: 1,
-                ),
-              ),
-              borderData: FlBorderData(show: false),
-              titlesData: const FlTitlesData(show: false),
-              lineTouchData: LineTouchData(
-                touchTooltipData: LineTouchTooltipData(
-                  getTooltipColor: (_) =>
-                      c.isDark ? const Color(0xFF2C2C2E) : c.textPrimary,
-                  getTooltipItems: (spots) => spots
-                      .map(
-                        (s) => LineTooltipItem(
-                          '${_fmt(s.y)} $unit',
-                          const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-              lineBarsData: [
-                LineChartBarData(
-                  isCurved: true,
-                  color: lineColor,
-                  barWidth: 2.6,
-                  dotData: FlDotData(show: points.length <= 14),
-                  belowBarData: BarAreaData(
-                    show: true,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        lineColor.withValues(alpha: 0.24),
-                        lineColor.withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                  spots: List.generate(
-                    vals.length,
-                    (i) => FlSpot(i.toDouble(), vals[i]),
-                  ),
-                ),
-              ],
-            ),
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              DateFormat('MMM d').format(points.first.date),
-              style: TextStyle(color: c.textTertiary, fontSize: 11.5),
-            ),
-            Text(
-              'Min ${_fmt(minV)}  Max ${_fmt(maxV)} $unit',
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            Text(
-              DateFormat('MMM d').format(points.last.date),
-              style: TextStyle(color: c.textTertiary, fontSize: 11.5),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

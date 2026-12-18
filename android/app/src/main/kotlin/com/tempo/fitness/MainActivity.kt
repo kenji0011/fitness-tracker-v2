@@ -12,11 +12,21 @@ class MainActivity : FlutterActivity() {
     private val DEVICE_HARDWARE_CHANNEL = "com.tempo.fitness/device_hardware"
 
     private lateinit var liveUpdateManager: WorkoutLiveUpdateManager
-    private lateinit var appUpdateInstaller: AppUpdateInstaller
-    private lateinit var shareImageHelper: ShareImageHelper
-    private lateinit var workoutSoundHelper: WorkoutSoundHelper
+    private val appUpdateInstaller by lazy(LazyThreadSafetyMode.NONE) {
+        AppUpdateInstaller(applicationContext)
+    }
+    private val shareImageHelper by lazy(LazyThreadSafetyMode.NONE) {
+        ShareImageHelper(applicationContext)
+    }
+    private var workoutSoundHelper: WorkoutSoundHelper? = null
     private lateinit var deviceHardwareHelper: DeviceHardwareHelper
     private var liveChannel: MethodChannel? = null
+
+    private fun soundHelper(): WorkoutSoundHelper {
+        return workoutSoundHelper ?: WorkoutSoundHelper(applicationContext).also {
+            workoutSoundHelper = it
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -33,7 +43,6 @@ class MainActivity : FlutterActivity() {
             }
         )
 
-        appUpdateInstaller = AppUpdateInstaller(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_UPDATER_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -54,7 +63,6 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        shareImageHelper = ShareImageHelper(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PROGRESS_SHARE_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -72,15 +80,14 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        workoutSoundHelper = WorkoutSoundHelper(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WORKOUT_SOUND_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "playCountdownTick" -> result.success(workoutSoundHelper.playCountdownTick())
-                    "playCountdownGo" -> result.success(workoutSoundHelper.playCountdownGo())
-                    "isSilent" -> result.success(workoutSoundHelper.isDeviceSilent())
+                    "playCountdownTick" -> result.success(soundHelper().playCountdownTick())
+                    "playCountdownGo" -> result.success(soundHelper().playCountdownGo())
+                    "isSilent" -> result.success(soundHelper().isDeviceSilent())
                     "stop" -> {
-                        workoutSoundHelper.stop()
+                        workoutSoundHelper?.stop()
                         result.success(true)
                     }
                     else -> result.notImplemented()
@@ -152,9 +159,7 @@ class MainActivity : FlutterActivity() {
         if (::liveUpdateManager.isInitialized) {
             liveUpdateManager.stop()
         }
-        if (::workoutSoundHelper.isInitialized) {
-            workoutSoundHelper.stop()
-        }
+        workoutSoundHelper?.stop()
         super.onDestroy()
     }
 }

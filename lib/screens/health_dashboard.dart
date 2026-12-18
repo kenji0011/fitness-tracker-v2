@@ -16,6 +16,7 @@ import '../models/local_profile.dart';
 import '../services/active_profile_provider.dart';
 import '../services/appearance_service.dart';
 import '../services/goal_completion_service.dart';
+import '../services/health_trend_engine.dart';
 import '../services/nutrition_store_service.dart';
 import '../services/step_counter_sync.dart';
 import '../services/tempo_rust_db.dart';
@@ -34,6 +35,7 @@ import '../widgets/tempo_spotlight_tour.dart';
 import '../widgets/tempo_toast.dart';
 import 'activity_stats_screen.dart';
 import 'add_data_screen.dart';
+import 'health_summary_screen.dart';
 import 'manage_summary_features_screen.dart';
 import 'metric_detail_screen.dart';
 import 'nutrition_detail_screen.dart';
@@ -98,6 +100,7 @@ class _HealthDashboardState extends State<HealthDashboard>
   DailyNutritionSummary? _todayNutrition;
   NutritionTargets _nutritionTargets = NutritionTargets.defaults;
   FastingState _fastingState = FastingState.initial;
+  HealthSummaryReport? _healthReport;
   bool _isLoading = true;
   bool _pedometerActive = false;
   bool _liveStepsEnabled = false;
@@ -111,6 +114,7 @@ class _HealthDashboardState extends State<HealthDashboard>
 
   final GlobalKey _addDataHintKey = GlobalKey();
   final GlobalKey _ovalRingsHintKey = GlobalKey();
+  final GlobalKey _todaysHealthKey = GlobalKey();
   final GlobalKey _ringsCardHintKey = GlobalKey();
   final GlobalKey _summaryGridHintKey = GlobalKey();
   final JiggIconController _waterDropController = JiggIconController();
@@ -231,6 +235,7 @@ class _HealthDashboardState extends State<HealthDashboard>
         nutritionStore.loadTargets(profileId, fallbackWeightKg: profileWeight),
         nutritionStore.loadFasting(profileId),
         _db.getSetting('summary_nutrition_introduced_$profileId'),
+        HealthTrendEngine.analyzeProfile(_db, profileId),
       ]);
       if (!mounted) return;
       final summary = results[0] as LocalDashboardSummary;
@@ -243,6 +248,7 @@ class _HealthDashboardState extends State<HealthDashboard>
       final nutritionTargets = results[7] as NutritionTargets;
       final fastingState = results[8] as FastingState;
       final nutritionIntroduced = results[9] as String?;
+      final healthReport = results[10] as HealthSummaryReport;
 
       var enabledFeatures = List<String>.from(
         parseSummaryFeatureIds(savedFeatures),
@@ -282,6 +288,7 @@ class _HealthDashboardState extends State<HealthDashboard>
         _todayNutrition = todayNutrition;
         _nutritionTargets = nutritionTargets;
         _fastingState = fastingState;
+        _healthReport = healthReport;
         _isLoading = false;
       });
       await _syncPedometerStream();
@@ -486,6 +493,17 @@ class _HealthDashboardState extends State<HealthDashboard>
     if (mounted) _loadDashboard();
   }
 
+  Future<void> _openHealthSummary() async {
+    HapticFeedback.selectionClick();
+    await pushTempoMorphRoute<void>(
+      context: context,
+      sourceKey: _todaysHealthKey,
+      sourceBorderRadius: 24,
+      builder: (_) => HealthSummaryScreen(initialReport: _healthReport),
+    );
+    if (mounted) _loadDashboard();
+  }
+
   Future<void> _quickLogMeal() async {
     final provider = context.read<ActiveProfileProvider>();
     final pid = provider.activeProfileId;
@@ -681,7 +699,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                                   child: _RingMetricColumn(
                                     icon: CupertinoIcons.clock_fill,
                                     accentColor: const Color(0xFF56B7FF),
-                                    title: 'Activity',
+                                    title: 'Active time',
                                     value: '${today.minutes}',
                                     goalText: '$minGoal min',
                                     progress: minProgress,
@@ -734,7 +752,17 @@ class _HealthDashboardState extends State<HealthDashboard>
                       ),
                     ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
+
+                    // --- Today's Health / Health Summary Card (Mi Fitness style) ---
+                    KeyedSubtree(
+                      key: _todaysHealthKey,
+                      child: _TodaysHealthCard(
+                        report: _healthReport,
+                        onTap: _openHealthSummary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
 
                     // --- 2-Column Rich Health Metric Grid (user-configurable via Manage health features) ---
                     Builder(
@@ -1693,6 +1721,252 @@ class _MiniBmiTrendChart extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Mi Fitness-inspired `Today's health` / `Health summary` card displayed on
+/// the Summary dashboard directly under the activity rings snapshot card.
+class _TodaysHealthCard extends StatelessWidget {
+  final HealthSummaryReport? report;
+  final VoidCallback onTap;
+
+  const _TodaysHealthCard({
+    required this.report,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final r = report;
+
+    final List<HealthTrendMetric> previewMetrics;
+    if (r != null && r.changes.isNotEmpty) {
+      previewMetrics = r.changes.take(3).map((e) => e.metric).toList();
+    } else if (r != null && r.highlights.isNotEmpty) {
+      previewMetrics = r.highlights.take(3).map((e) => e.metric).toList();
+    } else {
+      previewMetrics = const [
+        HealthTrendMetric.steps,
+        HealthTrendMetric.calories,
+        HealthTrendMetric.activeTime,
+      ];
+    }
+
+    final updatedText = r != null
+        ? 'Updated ${DateFormat('MM/dd HH:mm').format(r.updatedAt)}'
+        : 'Offline insights';
+
+    final String rightSummaryText;
+    if (r == null) {
+      rightSummaryText = 'Tap to view';
+    } else if (r.isBuildingBaseline) {
+      rightSummaryText = '${r.trackedDaysCount.clamp(0, 4)}/4 days logged';
+    } else if (r.totalChanges == 0) {
+      rightSummaryText = 'All metrics steady';
+    } else {
+      final parts = <String>[];
+      if (r.attentionCount > 0) parts.add('${r.attentionCount} to note');
+      if (r.positiveCount > 0) parts.add('${r.positiveCount} looking good');
+      rightSummaryText = parts.join(', ');
+    }
+
+    return AppleCard(
+      borderRadius: 24,
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4F7CFF).withValues(
+                    alpha: c.isDark ? 0.22 : 0.14,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  CupertinoIcons.doc_text_fill,
+                  color: Color(0xFF4F7CFF),
+                  size: 15,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  "Today's health",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.25,
+                  ),
+                ),
+              ),
+              Icon(
+                CupertinoIcons.chevron_right,
+                size: 15,
+                color: c.textTertiary,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+            decoration: BoxDecoration(
+              color: c.searchBg.withValues(alpha: c.isDark ? 0.72 : 0.78),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Health summary',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          if (r == null || r.isBuildingBaseline)
+                            Text(
+                              'Building trends',
+                              style: TextStyle(
+                                color: const Color(0xFF5B6CF9),
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                            )
+                          else
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  '${r.totalChanges}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF5B6CF9),
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.6,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    r.totalChanges == 1
+                                        ? 'change'
+                                        : 'changes',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: c.textPrimary,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    // Overlapping colored metric icon cluster (Mi Fitness style)
+                    SizedBox(
+                      width: previewMetrics.length * 22.0 + 10,
+                      height: 30,
+                      child: Stack(
+                        alignment: Alignment.centerRight,
+                        children: [
+                          for (int i = 0; i < previewMetrics.length; i++)
+                            Positioned(
+                              left: i * 20.0,
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: previewMetrics[i]
+                                      .accentColor
+                                      .withValues(alpha: c.isDark ? 0.24 : 0.16),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: c.card,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: Icon(
+                                  previewMetrics[i].icon,
+                                  size: 14,
+                                  color: previewMetrics[i].accentColor,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        updatedText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textTertiary,
+                          fontSize: 12,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          rightSummaryText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

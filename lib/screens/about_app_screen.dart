@@ -5,12 +5,17 @@ import 'package:flutter/services.dart';
 import '../config/app_version.dart';
 import '../services/app_update_service.dart';
 import '../theme/app_colors.dart';
-import '../widgets/liquid_glass_surface.dart';
+import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_startup_splash.dart';
 import '../widgets/tempo_toast.dart';
 import '../widgets/tempo_update_sheet.dart';
+import 'permissions_screen.dart';
 
+/// Mi Fitness-inspired `About this app` screen carrying 100% authentic Tempo
+/// details: live app version, manual & automatic update controls, real Android
+/// App permissions manager, offline privacy & workout safety statements, and
+/// open-source credits.
 class AboutAppScreen extends StatefulWidget {
   const AboutAppScreen({super.key});
 
@@ -19,20 +24,36 @@ class AboutAppScreen extends StatefulWidget {
 }
 
 class _AboutAppScreenState extends State<AboutAppScreen> {
+  final GlobalKey _permissionsRowKey = GlobalKey();
+  final GlobalKey _agreementRowKey = GlobalKey();
+  final GlobalKey _privacyRowKey = GlobalKey();
+  final GlobalKey _safetyRowKey = GlobalKey();
+  final GlobalKey _creditsRowKey = GlobalKey();
+
   bool _autoUpdateEnabled = true;
   bool _checkingUpdates = false;
+  String _versionLabel = kTempoVersionNumber;
 
   @override
   void initState() {
     super.initState();
-    _loadUpdatePrefs();
+    _loadInfo();
   }
 
-  Future<void> _loadUpdatePrefs() async {
-    final autoUpdate = await AppUpdateService.isAutoUpdateEnabled();
-    if (mounted && autoUpdate != _autoUpdateEnabled) {
-      setState(() => _autoUpdateEnabled = autoUpdate);
-    }
+  Future<void> _loadInfo() async {
+    final results = await Future.wait([
+      AppUpdateService.isAutoUpdateEnabled(),
+      AppUpdateService.getInstalledVersion(),
+    ]);
+    if (!mounted) return;
+    final autoUpdate = results[0] as bool;
+    final installedVersion = (results[1] as String).trim();
+    setState(() {
+      _autoUpdateEnabled = autoUpdate;
+      if (installedVersion.isNotEmpty) {
+        _versionLabel = installedVersion;
+      }
+    });
   }
 
   Future<void> _toggleAutoUpdates(bool enabled) async {
@@ -42,7 +63,7 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
     if (!mounted) return;
     showTempoToast(
       context,
-      enabled ? 'Auto-updates enabled' : 'Auto-updates paused',
+      enabled ? 'Automatic updates enabled' : 'Automatic updates paused',
     );
   }
 
@@ -82,402 +103,524 @@ class _AboutAppScreenState extends State<AboutAppScreen> {
     }
   }
 
+  void _openPermissions() {
+    HapticFeedback.selectionClick();
+    final c = AppColors.of(context, listen: false);
+    pushTempoMorphRoute<void>(
+      context: context,
+      sourceKey: _permissionsRowKey,
+      sourceBorderRadius: 16,
+      sourceColor: c.scaffold,
+      builder: (_) => const PermissionsScreen(),
+    );
+  }
+
+  void _openDocument({
+    required GlobalKey sourceKey,
+    required String title,
+    required List<({String heading, String body})> sections,
+  }) {
+    HapticFeedback.selectionClick();
+    final c = AppColors.of(context, listen: false);
+    pushTempoMorphRoute<void>(
+      context: context,
+      sourceKey: sourceKey,
+      sourceBorderRadius: 16,
+      sourceColor: c.scaffold,
+      builder: (_) => _AboutDocumentScreen(title: title, sections: sections),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
 
     return Scaffold(
       backgroundColor: c.scaffold,
-      body: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        slivers: [
-          const TempoSliverHeader(
-            title: 'About Tempo',
-            showBackButton: true,
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
-            sliver: SliverList.list(
-              children: [
-                // 1. Hero Brand Card (Single Version Display)
-                AppleCard(
-                  borderRadius: 26,
-                  padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 76,
-                        height: 76,
-                        decoration: BoxDecoration(
-                          color: kTempoSplashBackground,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: c.isDark
-                                ? Colors.white.withValues(alpha: 0.14)
-                                : Colors.black.withValues(alpha: 0.08),
-                            width: 1,
-                          ),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(19),
-                          child: Image.asset(
-                            'assets/tempo_app_icon.png',
-                            width: 76,
-                            height: 76,
-                            cacheWidth: 256,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: TempoDualRingLogo(size: 50),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Tempo',
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Private, offline-first fitness tracking.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 4.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: c.searchBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          kTempoDisplayVersion,
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Back button
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TempoGlassCircleButton(
+                  tooltip: 'Back',
+                  icon: TempoBackChevron(color: c.textPrimary, size: 22),
+                  onPressed: () => Navigator.of(context).pop(),
                 ),
+              ),
+            ),
 
-                const SizedBox(height: 14),
-
-                // 2. Updates Card (No redundant version text)
-                AppleCard(
-                  borderRadius: 24,
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ValueListenableBuilder<TempoReleaseInfo?>(
-                            valueListenable: AppUpdateService.availableRelease,
-                            builder: (context, pendingRelease, _) {
-                              final hasUpdate = pendingRelease != null;
-                              return InkWell(
-                                onTap: _checkForUpdatesManually,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 13,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      _modernIconBadge(
-                                        icon: Icons.system_update_rounded,
-                                        color: const Color(0xFF7A6FF0),
-                                      ),
-                                      const SizedBox(width: 14),
-                                      Expanded(
-                                        child: Text(
-                                          'Check for updates',
-                                          style: TextStyle(
-                                            color: c.textPrimary,
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                      if (_checkingUpdates) ...[
-                                        CupertinoActivityIndicator(
-                                          radius: 9,
-                                          color: c.accent,
-                                        ),
-                                        const SizedBox(width: 6),
-                                      ] else if (hasUpdate) ...[
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: c.accent,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                          ),
-                                          child: const Text(
-                                            'Update',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                      ],
-                                      Icon(
-                                        CupertinoIcons.chevron_right,
-                                        color: c.textTertiary,
-                                        size: 15,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          _insetDivider(c),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                            child: Row(
-                              children: [
-                                _modernIconBadge(
-                                  icon: Icons.autorenew_rounded,
-                                  color: c.accent,
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Text(
-                                    'Auto-updates',
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                CupertinoSwitch(
-                                  activeTrackColor: c.accent,
-                                  value: _autoUpdateEnabled,
-                                  onChanged: _toggleAutoUpdates,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+            Expanded(
+              child: ListView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  4,
+                  0,
+                  MediaQuery.paddingOf(context).bottom + 32,
+                ),
+                children: [
+                  // Large Mi Fitness-style screen title
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
+                    child: Text(
+                      'About this app',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.7,
+                        height: 1.12,
                       ),
                     ),
                   ),
-                ),
 
-                const SizedBox(height: 14),
+                  // Centered app icon + name + real version + offline engine line
+                  Center(
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            color: kTempoSplashBackground,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: c.isDark
+                                  ? Colors.white.withValues(alpha: 0.14)
+                                  : Colors.black.withValues(alpha: 0.08),
+                              width: 1,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: c.isDark ? 0.32 : 0.08,
+                                ),
+                                blurRadius: 18,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(23),
+                            child: Image.asset(
+                              'assets/tempo_app_icon.png',
+                              width: 88,
+                              height: 88,
+                              cacheWidth: 256,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Center(
+                                child: TempoDualRingLogo(size: 56),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Tempo',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.4,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Version: $_versionLabel',
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
-                // 3. Compact 2×2 Hairline Highlights Grid
-                AppleCard(
-                  borderRadius: 24,
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                  const SizedBox(height: 24),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Divider(
+                      height: 1,
+                      thickness: 0.7,
+                      color: c.divider,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Clean full-width borderless Mi Fitness-style rows
+                  ValueListenableBuilder<TempoReleaseInfo?>(
+                    valueListenable: AppUpdateService.availableRelease,
+                    builder: (context, pendingRelease, _) {
+                      final hasUpdate = pendingRelease != null;
+                      return _AboutListRow(
+                        title: 'Check for updates',
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Expanded(
-                              child: _HighlightTile(
-                                icon: CupertinoIcons.bolt_fill,
+                            if (_checkingUpdates) ...[
+                              CupertinoActivityIndicator(
+                                radius: 9,
                                 color: c.accent,
-                                title: 'Offline First',
-                                subtitle: 'Works without internet or accounts',
                               ),
-                            ),
-                            VerticalDivider(
-                              width: 16,
-                              thickness: 0.6,
-                              color: c.divider,
-                            ),
-                            const Expanded(
-                              child: _HighlightTile(
-                                icon: CupertinoIcons.lock_shield_fill,
-                                color: Color(0xFF34C759),
-                                title: 'On-Device Privacy',
-                                subtitle: 'Your logs never leave this phone',
+                              const SizedBox(width: 8),
+                            ] else if (hasUpdate) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: c.accent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'Update',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                               ),
+                              const SizedBox(width: 8),
+                            ],
+                            Icon(
+                              CupertinoIcons.chevron_right,
+                              size: 16,
+                              color: c.textTertiary,
                             ),
                           ],
                         ),
-                      ),
-                      Divider(height: 20, thickness: 0.6, color: c.divider),
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const Expanded(
-                              child: _HighlightTile(
-                                icon: CupertinoIcons.person_2_fill,
-                                color: Color(0xFF0A84FF),
-                                title: 'PIN Profiles',
-                                subtitle: 'Separate spaces on one device',
-                              ),
-                            ),
-                            VerticalDivider(
-                              width: 16,
-                              thickness: 0.6,
-                              color: c.divider,
-                            ),
-                            const Expanded(
-                              child: _HighlightTile(
-                                icon: CupertinoIcons.arrow_down_doc_fill,
-                                color: Color(0xFF6B63F6),
-                                title: 'Local Backups',
-                                subtitle: 'Save and restore anytime',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                        onTap: _checkForUpdatesManually,
+                      );
+                    },
                   ),
-                ),
 
-                const SizedBox(height: 14),
-
-                // 4. Concise Credits & Attribution (CC BY-SA 4.0)
-                AppleCard(
-                  borderRadius: 24,
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Exercise Pose Illustrations',
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Adapted from Workout Guide by Bryl Lim and Everkinetic under CC BY-SA 4.0.',
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 13,
-                          height: 1.45,
-                        ),
-                      ),
-                    ],
+                  _AboutListRow(
+                    rowKey: _permissionsRowKey,
+                    title: 'App permissions',
+                    subtitle: 'Manage live Android permissions used by Tempo',
+                    onTap: _openPermissions,
                   ),
-                ),
-              ],
+
+                  _AboutListRow(
+                    rowKey: _agreementRowKey,
+                    title: 'User Agreement',
+                    onTap: () => _openDocument(
+                      sourceKey: _agreementRowKey,
+                      title: 'User Agreement',
+                      sections: const [
+                        (
+                          heading: 'Local-First Personal Fitness Companion',
+                          body:
+                              'Tempo is designed to help you log workouts, daily steps, nutrition, sleep, hydration, and body measurements directly on your own device without requiring an online account.',
+                        ),
+                        (
+                          heading: 'Your Local Profiles & Backups',
+                          body:
+                              'Each profile you create is protected by a local PIN and stored on your phone. Because Tempo does not upload your records to cloud servers, please export a local backup before uninstalling the app or switching devices.',
+                        ),
+                        (
+                          heading: 'Wellness Reference Only',
+                          body:
+                              'Calorie estimates, BMI calculations, recovery readiness, and offline trend insights are provided for personal fitness tracking only and are not a substitute for professional medical diagnosis or treatment.',
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  _AboutListRow(
+                    rowKey: _privacyRowKey,
+                    title: 'Privacy Policy',
+                    onTap: () => _openDocument(
+                      sourceKey: _privacyRowKey,
+                      title: 'Privacy Policy',
+                      sections: const [
+                        (
+                          heading: '100% On-Device Storage',
+                          body:
+                              'All health logs, workout history, nutrition entries, Ask Tempo conversations, and progress photos are stored locally in your device\'s private Rust SQLite database and app storage.',
+                        ),
+                        (
+                          heading: 'Zero Analytics or Cloud Sync',
+                          body:
+                              'Tempo does not collect personal telemetry, does not require sign-in, and never sells or transmits your health metrics to third-party servers.',
+                        ),
+                        (
+                          heading: 'Optional Update Checks',
+                          body:
+                              'When automatic or manual update checks are enabled, Tempo only fetches public release metadata to verify whether a newer signed APK version is available. No profile or health data is included in that request.',
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  _AboutListRow(
+                    rowKey: _safetyRowKey,
+                    title: 'Statement on Workout Safety Precautions',
+                    onTap: () => _openDocument(
+                      sourceKey: _safetyRowKey,
+                      title: 'Workout Safety Precautions',
+                      sections: const [
+                        (
+                          heading: 'Listen to Your Body',
+                          body:
+                              'Warm up before every training session and scale exercise intensity, load, and range of motion to your current fitness level. Stop immediately if you feel sharp pain, dizziness, or shortness of breath.',
+                        ),
+                        (
+                          heading: 'Consult a Professional When Needed',
+                          body:
+                              'If you have pre-existing cardiovascular, joint, or metabolic conditions, or are returning from an injury, consult a qualified physician or certified coach before starting a new training plan.',
+                        ),
+                        (
+                          heading: 'Sensor & Metric Accuracy',
+                          body:
+                              'Step counts, walking distance, and calorie burn are estimated using on-device motion sensors and your profile measurements. They are intended for trend tracking rather than clinical precision.',
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  _AboutListRow(
+                    rowKey: _creditsRowKey,
+                    title: 'Credits & Attribution',
+                    subtitle: 'Exercise illustrations & open-source licenses',
+                    onTap: () => _openDocument(
+                      sourceKey: _creditsRowKey,
+                      title: 'Credits & Attribution',
+                      sections: const [
+                        (
+                          heading: 'Exercise Pose Illustrations',
+                          body:
+                              'Exercise pose illustrations are adapted from Workout Guide by Bryl Lim and Everkinetic, licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).',
+                        ),
+                        (
+                          heading: 'Local Storage & Runtime',
+                          body:
+                              'Built with Flutter and a local Rust SQLite (rusqlite) data engine for fast, reliable offline persistence.',
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 6),
+
+                  // Bottom toggle row (matching Mi Fitness reference layout with Tempo's real Auto-updates toggle)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Automatic App Updates',
+                                style: TextStyle(
+                                  color: c.textPrimary,
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Check for signed Tempo releases automatically so you stay up to date with new features and fixes. No personal health data is ever shared.',
+                                style: TextStyle(
+                                  color: c.textTertiary,
+                                  fontSize: 13,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        CupertinoSwitch(
+                          activeTrackColor: c.accent,
+                          value: _autoUpdateEnabled,
+                          onChanged: _toggleAutoUpdates,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-
-  Widget _modernIconBadge({
-    required IconData icon,
-    required Color color,
-  }) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-      ),
-      child: Center(
-        child: Icon(icon, color: Colors.white, size: 16),
-      ),
-    );
-  }
-
-  Widget _insetDivider(AppColors c) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 62, right: 16),
-      child: Divider(height: 0.6, thickness: 0.6, color: c.divider),
     );
   }
 }
 
-class _HighlightTile extends StatelessWidget {
-  final IconData icon;
-  final Color color;
+class _AboutListRow extends StatelessWidget {
+  final GlobalKey? rowKey;
   final String title;
-  final String subtitle;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback onTap;
 
-  const _HighlightTile({
-    required this.icon,
-    required this.color,
+  const _AboutListRow({
+    this.rowKey,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
+    this.trailing,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
+    final row = InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle!,
+                      style: TextStyle(
+                        color: c.textTertiary,
+                        fontSize: 13,
+                        height: 1.38,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            child: Icon(icon, color: Colors.white, size: 15),
-          ),
-          const SizedBox(height: 9),
-          Text(
-            title,
-            style: TextStyle(
-              color: c.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
+            const SizedBox(width: 12),
+            trailing ??
+                Icon(
+                  CupertinoIcons.chevron_right,
+                  size: 16,
+                  color: c.textTertiary,
+                ),
+          ],
+        ),
+      ),
+    );
+    if (rowKey != null) {
+      return RepaintBoundary(key: rowKey, child: row);
+    }
+    return row;
+  }
+}
+
+class _AboutDocumentScreen extends StatelessWidget {
+  final String title;
+  final List<({String heading, String body})> sections;
+
+  const _AboutDocumentScreen({
+    required this.title,
+    required this.sections,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Scaffold(
+      backgroundColor: c.scaffold,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TempoGlassCircleButton(
+                  tooltip: 'Back',
+                  icon: TempoBackChevron(color: c.textPrimary, size: 22),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            style: TextStyle(
-              color: c.textSecondary,
-              fontSize: 12,
-              height: 1.35,
+            Expanded(
+              child: ListView(
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  4,
+                  20,
+                  MediaQuery.paddingOf(context).bottom + 36,
+                ),
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.6,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  for (final sec in sections) ...[
+                    Text(
+                      sec.heading,
+                      style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      sec.body,
+                      style: TextStyle(
+                        color: c.textSecondary,
+                        fontSize: 14.5,
+                        height: 1.55,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

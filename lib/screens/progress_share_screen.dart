@@ -866,6 +866,8 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
                                         Image.file(
                                           File(_customPhotoPath!),
                                           fit: BoxFit.cover,
+                                          cacheWidth: 256,
+                                          gaplessPlayback: true,
                                         ),
                                         Container(
                                           color: Colors.black
@@ -1823,6 +1825,8 @@ class _PosterBackgroundCanvas extends StatelessWidget {
       return Image.file(
         File(customPhotoPath!),
         fit: BoxFit.cover,
+        cacheWidth: 1440,
+        gaplessPlayback: true,
       );
     }
     return CustomPaint(

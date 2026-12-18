@@ -6,9 +6,29 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../services/live_workout_service.dart';
 import '../theme/app_colors.dart';
-import '../widgets/liquid_glass_surface.dart';
 import '../widgets/tempo_sliver_header.dart';
+import '../widgets/tempo_toast.dart';
 
+@immutable
+class _TempoPermissionSpec {
+  final String id;
+  final String title;
+  final String description;
+  final Permission permission;
+  final Permission? legacyFallback;
+
+  const _TempoPermissionSpec({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.permission,
+    this.legacyFallback,
+  });
+}
+
+/// Mi Fitness-inspired live `App permissions` screen listing only the real
+/// Android permissions declared and used by Tempo, including HyperIsland
+/// Live Updates on supported Android 16+ / HyperOS devices.
 class PermissionsScreen extends StatefulWidget {
   const PermissionsScreen({super.key});
 
@@ -18,10 +38,48 @@ class PermissionsScreen extends StatefulWidget {
 
 class _PermissionsScreenState extends State<PermissionsScreen>
     with WidgetsBindingObserver {
-  PermissionStatus _activityStatus = PermissionStatus.denied;
-  PermissionStatus _cameraStatus = PermissionStatus.denied;
-  PermissionStatus _notificationStatus = PermissionStatus.denied;
+  static const List<_TempoPermissionSpec> _specs = [
+    _TempoPermissionSpec(
+      id: 'activity',
+      title: 'Physical activity',
+      description:
+          'For live step counting, walking distance, and daily movement tracking',
+      permission: Permission.activityRecognition,
+    ),
+    _TempoPermissionSpec(
+      id: 'camera',
+      title: 'Access camera',
+      description:
+          'For capturing profile avatars and workout progress photos',
+      permission: Permission.camera,
+    ),
+    _TempoPermissionSpec(
+      id: 'photos',
+      title: 'Photos and media',
+      description:
+          'For selecting custom photos and saving shareable progress posters',
+      permission: Permission.photos,
+      legacyFallback: Permission.storage,
+    ),
+    _TempoPermissionSpec(
+      id: 'notifications',
+      title: 'Access notifications',
+      description:
+          'For workout rest timers, active session alerts, and daily reminders',
+      permission: Permission.notification,
+    ),
+    _TempoPermissionSpec(
+      id: 'sensors',
+      title: 'Body sensors',
+      description:
+          'For supported on-device motion and fitness sensor readings',
+      permission: Permission.sensors,
+    ),
+  ];
+
+  Map<String, PermissionStatus> _statuses = {};
   LiveUpdateStatus _liveUpdateStatus = LiveUpdateStatus.unsupported;
+  bool _loading = false;
 
   @override
   void initState() {
@@ -38,188 +96,257 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && mounted) {
       _check();
     }
   }
 
-  Future<void> _check() async {
-    if (kIsWeb) return;
-    final act = await Permission.activityRecognition.status;
-    final cam = await Permission.camera.status;
-    final notif = await Permission.notification.status;
-    final live = await LiveWorkoutService.instance.getStatus();
-    if (mounted) {
-      setState(() {
-        _activityStatus = act;
-        _cameraStatus = cam;
-        _notificationStatus = notif;
-        _liveUpdateStatus = live;
-      });
+  Future<PermissionStatus> _readStatus(_TempoPermissionSpec spec) async {
+    if (kIsWeb) return PermissionStatus.denied;
+    try {
+      final status = await spec.permission.status;
+      if (status.isGranted || status.isLimited) return status;
+      if (spec.legacyFallback != null) {
+        final fallback = await spec.legacyFallback!.status;
+        if (fallback.isGranted || fallback.isLimited) return fallback;
+      }
+      return status;
+    } catch (_) {
+      return PermissionStatus.denied;
     }
   }
 
-  Future<void> _request(Permission p) async {
-    if (kIsWeb) return;
+  Future<void> _check() async {
+    final map = <String, PermissionStatus>{};
+    for (final spec in _specs) {
+      map[spec.id] = await _readStatus(spec);
+    }
+    LiveUpdateStatus live = LiveUpdateStatus.unsupported;
+    if (!kIsWeb) {
+      try {
+        live = await LiveWorkoutService.instance.getStatus();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _statuses = map;
+      _liveUpdateStatus = live;
+      _loading = false;
+    });
+  }
+
+  Future<void> _handlePermissionTap(_TempoPermissionSpec spec) async {
     HapticFeedback.selectionClick();
-    await p.request();
-    await _check();
+    if (kIsWeb) {
+      showTempoToast(context, 'Permissions are managed on Android devices');
+      return;
+    }
+
+    final current = _statuses[spec.id] ?? PermissionStatus.denied;
+    if (current.isGranted || current.isLimited || current.isPermanentlyDenied) {
+      await openAppSettings();
+      return;
+    }
+
+    try {
+      var result = await spec.permission.request();
+      if (!result.isGranted &&
+          !result.isLimited &&
+          spec.legacyFallback != null) {
+        final fallbackRes = await spec.legacyFallback!.request();
+        if (fallbackRes.isGranted || fallbackRes.isLimited) {
+          result = fallbackRes;
+        }
+      }
+      await _check();
+      if (!mounted) return;
+      if (result.isPermanentlyDenied) {
+        showTempoToast(
+          context,
+          'Enable ${spec.title} in Android app settings',
+          isError: true,
+        );
+        await openAppSettings();
+      } else if (result.isGranted || result.isLimited) {
+        showTempoToast(context, '${spec.title} granted');
+      }
+    } catch (_) {
+      await openAppSettings();
+    }
+  }
+
+  Future<void> _handleLiveUpdatesTap() async {
+    HapticFeedback.selectionClick();
+    if (kIsWeb) return;
+    await LiveWorkoutService.instance.openLiveUpdatesSettings();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+
     return Scaffold(
       backgroundColor: c.scaffold,
-      body: CustomScrollView(
-        slivers: [
-          const TempoSliverHeader(
-            title: 'Permissions',
-            showBackButton: true,
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(18, 10, 18, 36),
-            sliver: SliverList.list(
-              children: [
-                AppleCard(
-                  borderRadius: 24,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    children: [
-                      _permRow(
-                        icon: CupertinoIcons.hare_fill,
-                        badgeColor: const Color(0xFF4AC9A5),
-                        title: 'Physical Activity & Steps',
-                        subtitle: 'Count daily steps offline on your phone.',
-                        granted: _activityStatus.isGranted,
-                        actionLabel: 'Allow',
-                        onRequest: () =>
-                            _request(Permission.activityRecognition),
-                        c: c,
-                      ),
-                      _permRow(
-                        icon: CupertinoIcons.camera_fill,
-                        badgeColor: const Color(0xFF7A6FF0),
-                        title: 'Camera & Photos',
-                        subtitle:
-                            'Save avatars and progress photos privately on device.',
-                        granted: _cameraStatus.isGranted,
-                        actionLabel: 'Allow',
-                        onRequest: () => _request(Permission.camera),
-                        c: c,
-                      ),
-                      _permRow(
-                        icon: CupertinoIcons.bell_fill,
-                        badgeColor: const Color(0xFFF4BD3E),
-                        title: 'Notifications',
-                        subtitle:
-                            'Display active workout timers and session status.',
-                        granted: _notificationStatus.isGranted,
-                        actionLabel: 'Allow',
-                        onRequest: () => _request(Permission.notification),
-                        c: c,
-                      ),
-                      _permRow(
-                        icon: CupertinoIcons.sparkles,
-                        badgeColor: const Color(0xFF3D9CF6),
-                        title: 'Live Updates (HyperIsland)',
-                        subtitle: _liveUpdateStatus.supported
-                            ? 'Show live workout timer & progress in HyperIsland.'
-                            : 'Available on Android 16+ / HyperOS 3 devices.',
-                        granted: _liveUpdateStatus.canPostPromoted,
-                        actionLabel: 'Settings',
-                        onRequest: () async {
-                          HapticFeedback.selectionClick();
-                          await LiveWorkoutService.instance
-                              .openLiveUpdatesSettings();
-                        },
-                        c: c,
-                      ),
-                    ],
-                  ),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Back button
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TempoGlassCircleButton(
+                  tooltip: 'Back',
+                  icon: TempoBackChevron(color: c.textPrimary, size: 22),
+                  onPressed: () => Navigator.of(context).pop(),
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+
+            // Large Mi Fitness / HyperOS title
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Text(
+                'App permissions',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.7,
+                  height: 1.12,
+                ),
+              ),
+            ),
+
+            Expanded(
+              child: _loading
+                  ? Center(child: CupertinoActivityIndicator(color: c.accent))
+                  : ListView(
+                      physics: const BouncingScrollPhysics(
+                        parent: AlwaysScrollableScrollPhysics(),
+                      ),
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        4,
+                        0,
+                        MediaQuery.paddingOf(context).bottom + 28,
+                      ),
+                      children: [
+                        for (final spec in _specs)
+                          _PermissionRow(
+                            title: spec.title,
+                            description: spec.description,
+                            granted: (_statuses[spec.id]?.isGranted ?? false) ||
+                                (_statuses[spec.id]?.isLimited ?? false),
+                            onTap: () => _handlePermissionTap(spec),
+                          ),
+                        _PermissionRow(
+                          title: 'Live Updates (HyperIsland)',
+                          description: _liveUpdateStatus.supported
+                              ? 'For showing live workout timers and progress in HyperIsland'
+                              : 'Available on Android 16+ / HyperOS 3 devices',
+                          granted: _liveUpdateStatus.canPostPromoted,
+                          statusOverride: _liveUpdateStatus.supported
+                              ? (_liveUpdateStatus.canPostPromoted
+                                  ? 'Granted'
+                                  : 'Not granted')
+                              : 'Unsupported',
+                          onTap: _handleLiveUpdatesTap,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
+                          child: Text(
+                            'Tempo requests only permissions needed for features you choose to use. All fitness data stays locally on this device.',
+                            style: TextStyle(
+                              color: c.textTertiary,
+                              fontSize: 12.5,
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
 
-  Widget _permRow({
-    required IconData icon,
-    required Color badgeColor,
-    required String title,
-    required String subtitle,
-    required bool granted,
-    required String actionLabel,
-    required VoidCallback onRequest,
-    required AppColors c,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: badgeColor,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: Colors.white, size: 17),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: c.textSecondary,
-                    fontSize: 12.5,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          granted
-              ? Icon(
-                  CupertinoIcons.checkmark_circle_fill,
-                  color: c.accent,
-                  size: 22,
-                )
-              : FilledButton.tonal(
-                  onPressed: onRequest,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    actionLabel,
-                    style: const TextStyle(
-                      fontSize: 13,
+class _PermissionRow extends StatelessWidget {
+  final String title;
+  final String description;
+  final bool granted;
+  final String? statusOverride;
+  final VoidCallback onTap;
+
+  const _PermissionRow({
+    required this.title,
+    required this.description,
+    required this.granted,
+    this.statusOverride,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final label = statusOverride ?? (granted ? 'Granted' : 'Not granted');
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 16.5,
                       fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
                     ),
                   ),
-                ),
-        ],
+                  const SizedBox(height: 3),
+                  Text(
+                    description,
+                    style: TextStyle(
+                      color: c.textTertiary,
+                      fontSize: 13,
+                      height: 1.38,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Text(
+              label,
+              style: TextStyle(
+                color: granted ? c.textSecondary : c.textTertiary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              CupertinoIcons.chevron_right,
+              size: 15,
+              color: c.textTertiary,
+            ),
+          ],
+        ),
       ),
     );
   }

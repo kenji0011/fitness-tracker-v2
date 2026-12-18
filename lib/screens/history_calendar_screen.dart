@@ -31,11 +31,16 @@ class HistoryCalendarScreen extends StatefulWidget {
   /// Optional set of `yyyy-MM-dd` keys that have recorded entries (shown with subtle dot).
   final Set<String> recordedDateKeys;
 
+  /// Whether to include the 4th `Year` tab. Defaults to `true` for legacy callers;
+  /// Mi Fitness 3-tab metric pages pass `false` (`Day | Week | Month`).
+  final bool showYearMode;
+
   const HistoryCalendarScreen({
     super.key,
     required this.initialDate,
     this.initialModeIndex = 0,
     this.recordedDateKeys = const {},
+    this.showYearMode = true,
   });
 
   @override
@@ -69,7 +74,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
       widget.initialDate.month,
       widget.initialDate.day,
     );
-    _modeIndex = widget.initialModeIndex.clamp(0, 3);
+    _modeIndex = widget.initialModeIndex.clamp(0, widget.showYearMode ? 3 : 2);
 
     // Build 18 past months + current month + next month (like Nov + Dec in reference)
     final startMonth = DateTime(_today.year, _today.month - 18, 1);
@@ -218,11 +223,13 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
               ),
             ),
 
-            // 4-Mode Liquid Glass Slider: Day | Week | Month | Year
+            // Liquid Glass Slider: Day | Week | Month (| Year when enabled)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: BitChordSegmentedSlider(
-                labels: const ['Day', 'Week', 'Month', 'Year'],
+                labels: widget.showYearMode
+                    ? const ['Day', 'Week', 'Month', 'Year']
+                    : const ['Day', 'Week', 'Month'],
                 selectedIndex: _modeIndex,
                 height: 44,
                 onChanged: (idx) {

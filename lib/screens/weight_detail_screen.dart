@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,17 +8,23 @@ import '../models/local_profile.dart';
 import '../services/active_profile_provider.dart';
 import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
-import '../widgets/bitchord_segmented_slider.dart';
 import '../widgets/bmi_detail_popup.dart';
 import '../widgets/ios_popover_menu.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/tempo_morph_calendar.dart';
+import '../widgets/tempo_metric_date_selector.dart';
+import '../widgets/tempo_mi_metric_scaffold.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
+import '../widgets/tempo_toast.dart';
+import 'about_metric_screen.dart';
 import 'history_calendar_screen.dart';
 import 'weight_unit_screen.dart';
 
+/// Body Weight detail screen unified onto Tempo's Mi Fitness metric layout
+/// (`Latest | Week | M`, borderless hero + bar chart with auto-scaled Y-axis,
+/// Daily/Weekly/Monthly summary with interactive BMI + target weight,
+/// full-screen About weight page, and Data source card).
 class WeightDetailScreen extends StatefulWidget {
   const WeightDetailScreen({super.key});
 
@@ -29,14 +34,13 @@ class WeightDetailScreen extends StatefulWidget {
 
 class _WeightDetailScreenState extends State<WeightDetailScreen> {
   static const Color _weightGreen = Color(0xFF4FD065);
-  static const List<String> _tabs = ['Latest', 'Week', 'M', 'Y'];
   static const double _kgToLb = 2.20462262;
 
   final TempoRustDb _db = TempoRustDb.instance;
   final GlobalKey _moreButtonKey = GlobalKey();
   final GlobalKey _dateButtonKey = GlobalKey();
 
-  int _selectedTab = 0; // 0 = Latest, 1 = Week, 2 = M, 3 = Y
+  int _selectedTab = 0; // 0 = Latest, 1 = Week, 2 = M
   DateTime _anchorDate = DateTime.now();
   List<BodyMetricPoint> _allPoints = [];
   double? _customTargetKg;
@@ -50,13 +54,20 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _anchorDate = DateTime(now.year, now.month, now.day);
     _load();
   }
 
+  String _dayKey(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
+
   Future<void> _load() async {
     final pid = context.read<ActiveProfileProvider>().activeProfileId;
-    if (pid == null) return;
-    setState(() => _loading = true);
+    if (pid == null) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
+    if (_allPoints.isEmpty) setState(() => _loading = true);
 
     final results = await Future.wait([
       _db.getBodyMetricHistory(pid, 'weight', limit: 365),
@@ -80,7 +91,6 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
     });
   }
 
-  /// End-of-day cutoff for `_anchorDate`.
   DateTime get _anchorEnd => DateTime(
         _anchorDate.year,
         _anchorDate.month,
@@ -90,70 +100,21 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
         59,
       );
 
-  /// Points recorded on or before `_anchorDate`.
   List<BodyMetricPoint> get _pointsUpToAnchor =>
       _allPoints.where((p) => !p.recordedAt.toLocal().isAfter(_anchorEnd)).toList();
 
-  /// Points filtered for the active tab window (`Week`, `M`, `Y`).
-  List<BodyMetricPoint> get _windowPoints {
-    final upTo = _pointsUpToAnchor;
-    if (_selectedTab == 0) return upTo;
-    final days = _selectedTab == 1 ? 7 : (_selectedTab == 2 ? 30 : 365);
-    final start = DateTime(
-      _anchorDate.year,
-      _anchorDate.month,
-      _anchorDate.day,
-    ).subtract(Duration(days: days - 1));
-    return upTo.where((p) => !p.recordedAt.toLocal().isBefore(start)).toList();
+  Map<String, BodyMetricPoint> get _latestByDay {
+    final map = <String, BodyMetricPoint>{};
+    for (final pt in _allPoints) {
+      map[_dayKey(pt.recordedAt.toLocal())] = pt;
+    }
+    return map;
   }
 
   double _currentWeight(LocalProfile? profile) {
     final upTo = _pointsUpToAnchor;
     if (upTo.isNotEmpty) return upTo.last.value;
     return profile?.weightKg ?? 0.0;
-  }
-
-  DateTime? get _latestRecordedDate {
-    final upTo = _pointsUpToAnchor;
-    return upTo.isNotEmpty ? upTo.last.recordedAt.toLocal() : null;
-  }
-
-  /// Computes weight delta compared to ~28 days prior (or earliest available entry).
-  ({double? delta, String caption}) _comparisonDelta(double currentWeight) {
-    final upTo = _pointsUpToAnchor;
-    if (upTo.length < 2 || currentWeight <= 0) {
-      return (delta: null, caption: 'Compared with 28 days ago');
-    }
-
-    final latestDt = upTo.last.recordedAt.toLocal();
-    final targetDays = _selectedTab == 1
-        ? 7
-        : (_selectedTab == 3 ? 365 : 28);
-    final targetDate = latestDt.subtract(Duration(days: targetDays));
-
-    // Find entry closest to targetDate (excluding the latest point itself)
-    BodyMetricPoint baseline = upTo.first;
-    int bestDiff =
-        (baseline.recordedAt.toLocal().difference(targetDate).inHours).abs();
-    for (int i = 0; i < upTo.length - 1; i++) {
-      final pt = upTo[i];
-      final diff =
-          (pt.recordedAt.toLocal().difference(targetDate).inHours).abs();
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        baseline = pt;
-      }
-    }
-
-    final actualDays =
-        latestDt.difference(baseline.recordedAt.toLocal()).inDays;
-    final caption = actualDays >= 20 && actualDays <= 35
-        ? 'Compared with 28 days ago'
-        : (actualDays <= 0
-            ? 'Compared with earlier today'
-            : 'Compared with $actualDays ${actualDays == 1 ? 'day' : 'days'} ago');
-
-    return (delta: currentWeight - baseline.value, caption: caption);
   }
 
   double _suggestedWeight(LocalProfile? profile) {
@@ -163,7 +124,6 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
     final hCm = profile?.heightCm ?? 0;
     if (hCm <= 0) return 0;
     final hM = hCm / 100.0;
-    // Healthy midpoint BMI (21.7)
     return 21.7 * hM * hM;
   }
 
@@ -177,7 +137,7 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
   Future<void> _pickAnchorDate() async {
     HapticFeedback.selectionClick();
     final recordedKeys = _allPoints
-        .map((p) => DateFormat('yyyy-MM-dd').format(p.recordedAt.toLocal()))
+        .map((p) => _dayKey(p.recordedAt.toLocal()))
         .toSet();
     final result = await pushTempoMorphRoute<HistoryCalendarSelection>(
       context: context,
@@ -187,12 +147,17 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
         initialDate: _anchorDate,
         initialModeIndex: _selectedTab,
         recordedDateKeys: recordedKeys,
+        showYearMode: false,
       ),
     );
     if (result != null && mounted) {
       setState(() {
-        _anchorDate = result.date;
-        _selectedTab = result.modeIndex;
+        _anchorDate = DateTime(
+          result.date.year,
+          result.date.month,
+          result.date.day,
+        );
+        _selectedTab = result.modeIndex.clamp(0, 2);
       });
     }
   }
@@ -211,9 +176,8 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
     if (initialKg <= 0) initialKg = 65.0;
     final initialVal = _toDisplay(initialKg);
 
-    final ctrl = TextEditingController(text: initialVal.toStringAsFixed(2));
+    final ctrl = TextEditingController(text: initialVal.toStringAsFixed(1));
     DateTime selectedDate = _anchorDate;
-    final datePillKey = GlobalKey();
 
     final saved = await showTempoSheet<bool>(
       context: context,
@@ -228,7 +192,7 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
               HapticFeedback.selectionClick();
               final cur = double.tryParse(ctrl.text.trim()) ?? initialVal;
               final next = (cur + delta).clamp(minVal, maxVal);
-              ctrl.text = next.toStringAsFixed(2);
+              ctrl.text = next.toStringAsFixed(1);
               setModalState(() {});
             }
 
@@ -245,9 +209,18 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                 children: [
                   Row(
                     children: [
-                      const _GreenCircleBadge(
-                        icon: CupertinoIcons.gauge,
-                        color: _weightGreen,
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: const BoxDecoration(
+                          color: _weightGreen,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          CupertinoIcons.gauge,
+                          color: Colors.white,
+                          size: 19,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -343,61 +316,11 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  TempoLiquidButton(
-                    key: datePillKey,
-                    primary: false,
-                    borderRadius: 18,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    onPressed: () async {
-                      HapticFeedback.selectionClick();
-                      final now = DateTime.now();
-                      final d = await showTempoMorphCalendar(
-                        context: ctx,
-                        anchorKey: datePillKey,
-                        initialDate:
-                            selectedDate.isAfter(now) ? now : selectedDate,
-                        firstDate: DateTime(2020),
-                        lastDate: now,
-                        accentColor: _weightGreen,
-                        sourceBorderRadius: 18,
-                      );
-                      if (d != null) {
-                        setModalState(() => selectedDate = d);
-                      }
-                    },
-                    child: Row(
-                      children: [
-                        Icon(
-                          CupertinoIcons.calendar,
-                          size: 18,
-                          color: mc.textSecondary,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          'Date',
-                          style: TextStyle(
-                            color: mc.textSecondary,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const Spacer(),
-                        Text(
-                          DateFormat('MM/dd/yyyy').format(selectedDate),
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures(),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  TempoMetricDateSelector(
+                    selectedDate: selectedDate,
+                    accentColor: _weightGreen,
+                    onDateChanged: (d) =>
+                        setModalState(() => selectedDate = d),
                   ),
                   const SizedBox(height: 18),
                   TempoBouncyButton(
@@ -436,6 +359,166 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
     if (saved == true && mounted) {
       await context.read<ActiveProfileProvider>().refreshProfiles();
       await _load();
+      if (mounted) {
+        showTempoToast(context, 'Weight saved');
+      }
+    }
+  }
+
+  Future<void> _openTargetWeightSheet() async {
+    final pid = context.read<ActiveProfileProvider>().activeProfileId;
+    final profile = context.read<ActiveProfileProvider>().activeProfile;
+    if (pid == null) return;
+
+    final isLb = _unit == 'lb';
+    final minVal = isLb ? 44.0 : 20.0;
+    final maxVal = isLb ? 770.0 : 350.0;
+    final step = isLb ? 1.0 : 0.5;
+    double tempVal = _toDisplay(
+      _suggestedWeight(profile) > 0
+          ? _suggestedWeight(profile)
+          : (_currentWeight(profile) > 0 ? _currentWeight(profile) : 65.0),
+    );
+
+    final saved = await showTempoSheet<double>(
+      context: context,
+      backgroundColor: AppColors.of(context, listen: false).card,
+      borderRadius: 28,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final mc = AppColors.of(ctx);
+          void adjust(double delta) {
+            HapticFeedback.selectionClick();
+            setModalState(() {
+              tempVal = (tempVal + delta).clamp(minVal, maxVal);
+            });
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              22,
+              10,
+              22,
+              MediaQuery.paddingOf(ctx).bottom + 24,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: const BoxDecoration(
+                        color: _weightGreen,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        CupertinoIcons.scope,
+                        color: Colors.white,
+                        size: 19,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Target weight',
+                        style: TextStyle(
+                          color: mc.textPrimary,
+                          fontSize: 19.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.35,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: mc.searchBg,
+                    borderRadius: BorderRadius.circular(32),
+                    border: Border.all(color: mc.cardBorder, width: 0.8),
+                  ),
+                  child: Row(
+                    children: [
+                      TempoGlassCircleButton(
+                        size: 50,
+                        tooltip: 'Decrease target',
+                        onPressed: () => adjust(-step),
+                        icon: Icon(
+                          CupertinoIcons.minus,
+                          color: mc.textPrimary,
+                          size: 20,
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              tempVal.toStringAsFixed(1),
+                              style: TextStyle(
+                                color: mc.textPrimary,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.7,
+                                height: 1.05,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              _unit,
+                              style: TextStyle(
+                                color: mc.textTertiary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TempoGlassCircleButton(
+                        size: 50,
+                        tooltip: 'Increase target',
+                        onPressed: () => adjust(step),
+                        icon: Icon(
+                          CupertinoIcons.add,
+                          color: mc.textPrimary,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                TempoBouncyButton(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.of(ctx).pop(_fromDisplay(tempVal));
+                  },
+                  child: const Text('Save target'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    if (saved != null && mounted) {
+      await _db.setSetting('weight_target_kg_$pid', saved.toStringAsFixed(2));
+      if (!mounted) return;
+      setState(() => _customTargetKg = saved);
+      showTempoToast(context, 'Target weight updated');
     }
   }
 
@@ -471,98 +554,16 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
           label: 'Unit',
           onTap: _openUnitScreen,
         ),
+        TempoPopoverAction(
+          label: 'Target weight',
+          onTap: _openTargetWeightSheet,
+        ),
+        TempoPopoverAction(
+          label: 'View records',
+          onTap: _openDataSourceSheet,
+        ),
       ],
     );
-  }
-
-  void _openAboutSheet() {
-    HapticFeedback.selectionClick();
-    showTempoSheet<void>(
-      context: context,
-      backgroundColor: AppColors.of(context, listen: false).card,
-      borderRadius: 28,
-      showDragHandle: true,
-      builder: (ctx) {
-        final mc = AppColors.of(ctx);
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            22,
-            8,
-            22,
-            MediaQuery.paddingOf(ctx).bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const _GreenCircleBadge(
-                    icon: CupertinoIcons.gauge,
-                    color: _weightGreen,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'About',
-                      style: TextStyle(
-                        color: mc.textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Body weight records your scale measurements over time so you can follow gradual shifts rather than day-to-day fluctuations.',
-                style: TextStyle(
-                  color: mc.textSecondary,
-                  fontSize: 14.5,
-                  height: 1.55,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Weighing yourself under similar conditions, such as in the morning, gives a clearer picture of your long-term progress.',
-                style: TextStyle(
-                  color: mc.textSecondary,
-                  fontSize: 14.5,
-                  height: 1.55,
-                ),
-              ),
-              const SizedBox(height: 22),
-              TempoLiquidButton(
-                primary: false,
-                height: 50,
-                borderRadius: 999,
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text(
-                  'Close',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  String _formatDateLabel(DateTime dt) {
-    final now = DateTime.now();
-    if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
-      return 'Today';
-    }
-    return DateFormat('MMM d, yyyy').format(dt);
   }
 
   void _openBodyCompositionSheet(LocalProfile? profile, double weightKg) {
@@ -576,7 +577,7 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
     );
   }
 
-  void _openDataSourceSheet({String title = 'Data source'}) {
+  void _openDataSourceSheet() {
     HapticFeedback.selectionClick();
     final history = _allPoints.reversed.toList();
     showTempoSheet<void>(
@@ -595,7 +596,7 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                 child: Text(
-                  title,
+                  'Weight records',
                   style: TextStyle(
                     color: mc.textPrimary,
                     fontSize: 20,
@@ -660,7 +661,7 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                                 ),
                               ),
                               Text(
-                                '${_toDisplay(pt.value).toStringAsFixed(2)} $_unit',
+                                '${_toDisplay(pt.value).toStringAsFixed(1)} $_unit',
                                 style: TextStyle(
                                   color: mc.textPrimary,
                                   fontSize: 16.5,
@@ -682,680 +683,223 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
     );
   }
 
+  ({
+    String heroValue,
+    String heroUnit,
+    String heroSubtitle,
+    List<TempoMiChartBar> bars,
+    List<({int index, String label})> xAxisTicks,
+    List<TempoMiSummaryItem> summaryItems,
+    double defaultMaxY,
+  }) _buildPeriodData(LocalProfile? profile) {
+    final periodLabel = miFormatPeriodLabel(_anchorDate, _selectedTab);
+    final byDay = _latestByDay;
+    final currentKg = _currentWeight(profile);
+    final bmi = _bmiFor(currentKg, profile);
+    final targetKg = _suggestedWeight(profile);
+
+    if (_selectedTab == 0) {
+      // Latest: 7-day rolling view ending at anchorDate (shows anchor day + recent context)
+      final start = _anchorDate.subtract(const Duration(days: 6));
+      final bars = <TempoMiChartBar>[];
+      final ticks = <({int index, String label})>[];
+      for (int i = 0; i < 7; i++) {
+        final d = start.add(Duration(days: i));
+        final pt = byDay[_dayKey(d)];
+        final v = pt != null ? _toDisplay(pt.value) : 0.0;
+        final label = DateFormat('M/d').format(d);
+        bars.add(
+          TempoMiChartBar(
+            value: v,
+            xLabel: label,
+            inspectSubtitle: DateFormat('EEE, MMM d').format(d),
+            inspectValue: v > 0 ? '${v.toStringAsFixed(1)} $_unit' : '--',
+          ),
+        );
+        ticks.add((index: i, label: label));
+      }
+      return (
+        heroValue: currentKg > 0 ? _toDisplay(currentKg).toStringAsFixed(1) : '--',
+        heroUnit: _unit,
+        heroSubtitle: periodLabel,
+        bars: bars,
+        xAxisTicks: ticks,
+        summaryItems: [
+          TempoMiSummaryItem(
+            value: currentKg > 0 ? _toDisplay(currentKg).toStringAsFixed(1) : '--',
+            unit: currentKg > 0 ? _unit : '',
+            label: 'Latest',
+          ),
+          TempoMiSummaryItem(
+            value: bmi > 0 ? bmi.toStringAsFixed(1) : '--',
+            unit: '',
+            label: 'BMI',
+            showInfoIcon: true,
+            onTap: () => _openBodyCompositionSheet(profile, currentKg),
+          ),
+          TempoMiSummaryItem(
+            value: targetKg > 0 ? _toDisplay(targetKg).toStringAsFixed(1) : '--',
+            unit: targetKg > 0 ? _unit : '',
+            label: _customTargetKg != null ? 'Target' : 'Suggested',
+            showEditChevron: true,
+            onTap: _openTargetWeightSheet,
+          ),
+        ],
+        defaultMaxY: _unit == 'lb' ? 200.0 : 90.0,
+      );
+    }
+
+    if (_selectedTab == 1) {
+      // Week: Mon..Sun
+      final mon = miWeekStartMonday(_anchorDate);
+      const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final bars = <TempoMiChartBar>[];
+      final vals = <double>[];
+      for (int i = 0; i < 7; i++) {
+        final d = mon.add(Duration(days: i));
+        final pt = byDay[_dayKey(d)];
+        final v = pt != null ? _toDisplay(pt.value) : 0.0;
+        if (v > 0) vals.add(v);
+        bars.add(
+          TempoMiChartBar(
+            value: v,
+            xLabel: dayLabels[i],
+            inspectSubtitle: DateFormat('EEE, MMM d').format(d),
+            inspectValue: v > 0 ? '${v.toStringAsFixed(1)} $_unit' : '--',
+          ),
+        );
+      }
+      final avg = vals.isNotEmpty
+          ? vals.reduce((a, b) => a + b) / vals.length
+          : 0.0;
+      final change = vals.length >= 2 ? vals.last - vals.first : null;
+      return (
+        heroValue: avg > 0 ? avg.toStringAsFixed(1) : '--',
+        heroUnit: _unit,
+        heroSubtitle: periodLabel,
+        bars: bars,
+        xAxisTicks: List.generate(7, (i) => (index: i, label: dayLabels[i])),
+        summaryItems: [
+          TempoMiSummaryItem(
+            value: avg > 0 ? avg.toStringAsFixed(1) : '--',
+            unit: avg > 0 ? _unit : '',
+            label: 'Average',
+          ),
+          TempoMiSummaryItem(
+            value: change != null
+                ? '${change > 0 ? '+' : ''}${change.toStringAsFixed(1)}'
+                : '0.0',
+            unit: _unit,
+            label: 'Change',
+          ),
+          TempoMiSummaryItem(
+            value: bmi > 0 ? bmi.toStringAsFixed(1) : '--',
+            unit: '',
+            label: 'BMI',
+            showInfoIcon: true,
+            onTap: () => _openBodyCompositionSheet(profile, currentKg),
+          ),
+        ],
+        defaultMaxY: _unit == 'lb' ? 200.0 : 90.0,
+      );
+    }
+
+    // M: Calendar month
+    final daysInMonth =
+        DateUtils.getDaysInMonth(_anchorDate.year, _anchorDate.month);
+    final bars = <TempoMiChartBar>[];
+    final vals = <double>[];
+    for (int d = 1; d <= daysInMonth; d++) {
+      final date = DateTime(_anchorDate.year, _anchorDate.month, d);
+      final pt = byDay[_dayKey(date)];
+      final v = pt != null ? _toDisplay(pt.value) : 0.0;
+      if (v > 0) vals.add(v);
+      bars.add(
+        TempoMiChartBar(
+          value: v,
+          xLabel: '$d',
+          inspectSubtitle: DateFormat('MMM d, yyyy').format(date),
+          inspectValue: v > 0 ? '${v.toStringAsFixed(1)} $_unit' : '--',
+        ),
+      );
+    }
+    final avg = vals.isNotEmpty
+        ? vals.reduce((a, b) => a + b) / vals.length
+        : 0.0;
+    final change = vals.length >= 2 ? vals.last - vals.first : null;
+    final ticks = <({int index, String label})>[
+      for (final d in [1, 6, 11, 16, 21, 26])
+        if (d <= daysInMonth) (index: d - 1, label: '$d'),
+    ];
+    return (
+      heroValue: avg > 0 ? avg.toStringAsFixed(1) : '--',
+      heroUnit: _unit,
+      heroSubtitle: periodLabel,
+      bars: bars,
+      xAxisTicks: ticks,
+      summaryItems: [
+        TempoMiSummaryItem(
+          value: avg > 0 ? avg.toStringAsFixed(1) : '--',
+          unit: avg > 0 ? _unit : '',
+          label: 'Average',
+        ),
+        TempoMiSummaryItem(
+          value: change != null
+              ? '${change > 0 ? '+' : ''}${change.toStringAsFixed(1)}'
+              : '0.0',
+          unit: _unit,
+          label: 'Change',
+        ),
+        TempoMiSummaryItem(
+          value: bmi > 0 ? bmi.toStringAsFixed(1) : '--',
+          unit: '',
+          label: 'BMI',
+          showInfoIcon: true,
+          onTap: () => _openBodyCompositionSheet(profile, currentKg),
+        ),
+      ],
+      defaultMaxY: _unit == 'lb' ? 200.0 : 90.0,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final profile = context.watch<ActiveProfileProvider>().activeProfile;
-    final currentKg = _currentWeight(profile);
-    final latestDate = _latestRecordedDate;
-    final comparison = _comparisonDelta(currentKg);
-    final suggestedKg = _suggestedWeight(profile);
-    final bmi = _bmiFor(currentKg, profile);
-    final windowPts = _windowPoints;
+    final period = _buildPeriodData(profile);
 
-    return Scaffold(
-      backgroundColor: c.scaffold,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            // Centered top bar aligned across all metric pages
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TempoGlassCircleButton(
-                        icon: TempoBackChevron(color: c.textPrimary, size: 22),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 58),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'Weight',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          GestureDetector(
-                            key: _dateButtonKey,
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _pickAnchorDate,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    DateFormat('MMMM d, yyyy')
-                                        .format(_anchorDate),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 2),
-                                Icon(
-                                  Icons.arrow_drop_down_rounded,
-                                  size: 18,
-                                  color: c.textSecondary,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TempoGlassCircleButton(
-                        key: _moreButtonKey,
-                        tooltip: 'Quick actions',
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          size: 22,
-                          color: c.textPrimary,
-                        ),
-                        onPressed: _openMoreMenu,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // 4-Segment BitChord Liquid Glass Sliding Timeframe Pill (Latest | Week | M | Y)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 2, 18, 16),
-              child: BitChordSegmentedSlider(
-                labels: _tabs,
-                selectedIndex: _selectedTab,
-                onChanged: (idx) => setState(() => _selectedTab = idx),
-              ),
-            ),
-
-            // Main scrollable cards
-            Expanded(
-              child: _loading
-                  ? Center(child: CupertinoActivityIndicator(color: c.accent))
-                  : RefreshIndicator(
-                      color: _weightGreen,
-                      onRefresh: _load,
-                      child: ListView(
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        padding: EdgeInsets.fromLTRB(
-                          18,
-                          0,
-                          18,
-                          MediaQuery.paddingOf(context).bottom + 32,
-                        ),
-                        children: [
-                          // Card 1: Weight management (+ animated trend chart on Week/M/Y)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const _GreenCircleBadge(
-                                      icon: CupertinoIcons.gauge,
-                                      color: _weightGreen,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Weight management',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16.5,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 20),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.baseline,
-                                            textBaseline:
-                                                TextBaseline.alphabetic,
-                                            children: [
-                                              Flexible(
-                                                child: Text(
-                                                  currentKg > 0
-                                                      ? _toDisplay(currentKg)
-                                                          .toStringAsFixed(2)
-                                                      : '--',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    color: c.textPrimary,
-                                                    fontSize: 34,
-                                                    fontWeight: FontWeight.w700,
-                                                    letterSpacing: -1.0,
-                                                    fontFeatures: const [
-                                                      FontFeature
-                                                          .tabularFigures(),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 5),
-                                              Text(
-                                                _unit,
-                                                style: TextStyle(
-                                                  color: c.textSecondary,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 5),
-                                          Text(
-                                            latestDate != null
-                                                ? _formatDateLabel(latestDate)
-                                                : 'No entries yet',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 13,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            comparison.delta != null
-                                                ? '${comparison.delta! > 0 ? '+' : ''}${_toDisplay(comparison.delta!).toStringAsFixed(2)} $_unit'
-                                                : '0.00 $_unit',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: c.textPrimary,
-                                              fontSize: 21,
-                                              fontWeight: FontWeight.w600,
-                                              letterSpacing: -0.4,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            comparison.caption,
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 13,
-                                              height: 1.3,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-
-                                // Animated Trend Graph when viewing Week / M / Y
-                                AnimatedSize(
-                                  duration: const Duration(milliseconds: 280),
-                                  curve: Curves.easeOutCubic,
-                                  child: _selectedTab == 0
-                                      ? const SizedBox.shrink()
-                                      : Padding(
-                                          padding:
-                                              const EdgeInsets.only(top: 22),
-                                          child: _WeightTrendChart(
-                                            points: windowPts,
-                                            lineColor: _weightGreen,
-                                            unit: _unit,
-                                            factor: _unit == 'lb'
-                                                ? _kgToLb
-                                                : 1.0,
-                                          ),
-                                        ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 2: Body composition
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: const EdgeInsets.all(20),
-                            onTap: () =>
-                                _openBodyCompositionSheet(profile, currentKg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const _GreenCircleBadge(
-                                      icon: Icons.accessibility_new_rounded,
-                                      color: _weightGreen,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        'Body composition',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16.5,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.2,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 16),
-                                Divider(height: 1, color: c.divider),
-                                const SizedBox(height: 16),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.baseline,
-                                            textBaseline:
-                                                TextBaseline.alphabetic,
-                                            children: [
-                                              Text(
-                                                suggestedKg > 0
-                                                    ? _toDisplay(suggestedKg)
-                                                        .toStringAsFixed(2)
-                                                    : '--',
-                                                style: TextStyle(
-                                                  color: c.textPrimary,
-                                                  fontSize: 22,
-                                                  fontWeight: FontWeight.w600,
-                                                  letterSpacing: -0.4,
-                                                  fontFeatures: const [
-                                                    FontFeature
-                                                        .tabularFigures(),
-                                                  ],
-                                                ),
-                                              ),
-                                              if (suggestedKg > 0) ...[
-                                                const SizedBox(width: 3),
-                                                Text(
-                                                  _unit,
-                                                  style: TextStyle(
-                                                    color: c.textSecondary,
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w500,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            _customTargetKg != null
-                                                ? 'Target'
-                                                : 'Suggested',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 12.5,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      width: 1,
-                                      height: 36,
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                      ),
-                                      color: c.divider,
-                                    ),
-                                    Expanded(
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  bmi > 0
-                                                      ? bmi.toStringAsFixed(1)
-                                                      : '--',
-                                                  style: TextStyle(
-                                                    color: c.textPrimary,
-                                                    fontSize: 21,
-                                                    fontWeight: FontWeight.w600,
-                                                    letterSpacing: -0.4,
-                                                    fontFeatures: const [
-                                                      FontFeature
-                                                          .tabularFigures(),
-                                                    ],
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  'BMI',
-                                                  style: TextStyle(
-                                                    color: c.textTertiary,
-                                                    fontSize: 12.5,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Icon(
-                                            CupertinoIcons.chevron_right,
-                                            size: 15,
-                                            color: c.textTertiary,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 3: Data source (standalone card)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: EdgeInsets.zero,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
-                              onTap: _openDataSourceSheet,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const _GreenCircleBadge(
-                                      icon: CupertinoIcons.layers_alt_fill,
-                                      color: _weightGreen,
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Text(
-                                        'Data source',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.15,
-                                        ),
-                                      ),
-                                    ),
-                                    if (_allPoints.isNotEmpty) ...[
-                                      Text(
-                                        '${_allPoints.length}',
-                                        style: TextStyle(
-                                          color: c.textTertiary,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w500,
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                    ],
-                                    Icon(
-                                      CupertinoIcons.chevron_right,
-                                      size: 16,
-                                      color: c.textTertiary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Card 4: About (standalone card)
-                          AppleCard(
-                            borderRadius: 24,
-                            padding: EdgeInsets.zero,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
-                              onTap: _openAboutSheet,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 16,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const _GreenCircleBadge(
-                                      icon: CupertinoIcons.info,
-                                      color: _weightGreen,
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Text(
-                                        'About',
-                                        style: TextStyle(
-                                          color: c.textPrimary,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w600,
-                                          letterSpacing: -0.15,
-                                        ),
-                                      ),
-                                    ),
-                                    Icon(
-                                      CupertinoIcons.chevron_right,
-                                      size: 16,
-                                      color: c.textTertiary,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WeightTrendChart extends StatelessWidget {
-  final List<BodyMetricPoint> points;
-  final Color lineColor;
-  final String unit;
-  final double factor;
-
-  const _WeightTrendChart({
-    required this.points,
-    required this.lineColor,
-    required this.unit,
-    required this.factor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    if (points.length < 2) {
-      return Container(
-        height: 132,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: c.searchBg.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          points.isEmpty
-              ? 'No weight entries in this timeframe'
-              : 'Add one more entry in this timeframe to plot a trend',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: c.textTertiary, fontSize: 13),
-        ),
-      );
-    }
-
-    final vals = points.map((p) => p.value * factor).toList();
-    final minV = vals.reduce((a, b) => a < b ? a : b);
-    final maxV = vals.reduce((a, b) => a > b ? a : b);
-    final pad = ((maxV - minV) * 0.25).clamp(1.0, 10.0);
-
-    return Column(
-      children: [
-        SizedBox(
-          height: 146,
-          child: LineChart(
-            LineChartData(
-              minY: minV - pad,
-              maxY: maxV + pad,
-              gridData: FlGridData(
-                show: true,
-                drawVerticalLine: false,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: c.divider,
-                  strokeWidth: 1,
-                ),
-              ),
-              borderData: FlBorderData(show: false),
-              titlesData: const FlTitlesData(show: false),
-              lineTouchData: LineTouchData(
-                touchTooltipData: LineTouchTooltipData(
-                  getTooltipColor: (_) =>
-                      c.isDark ? const Color(0xFF2C2C2E) : c.textPrimary,
-                  getTooltipItems: (spots) => spots
-                      .map(
-                        (s) => LineTooltipItem(
-                          '${s.y.toStringAsFixed(2)} $unit',
-                          const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ),
-              lineBarsData: [
-                LineChartBarData(
-                  isCurved: true,
-                  color: lineColor,
-                  barWidth: 2.6,
-                  dotData: FlDotData(show: points.length <= 14),
-                  belowBarData: BarAreaData(
-                    show: true,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        lineColor.withValues(alpha: 0.24),
-                        lineColor.withValues(alpha: 0.0),
-                      ],
-                    ),
-                  ),
-                  spots: List.generate(
-                    vals.length,
-                    (i) => FlSpot(i.toDouble(), vals[i]),
-                  ),
-                ),
-              ],
-            ),
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
+    return TempoMiMetricScaffold(
+      title: 'Weight',
+      accentColor: _weightGreen,
+      selectedTab: _selectedTab,
+      onTabChanged: (idx) => setState(() => _selectedTab = idx),
+      anchorDate: _anchorDate,
+      dateButtonKey: _dateButtonKey,
+      onPickDate: _pickAnchorDate,
+      trailingActions: [
+        TempoGlassCircleButton(
+          key: _moreButtonKey,
+          tooltip: 'Quick actions',
+          icon: Icon(
+            CupertinoIcons.add,
+            size: 22,
+            color: c.textPrimary,
           ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              DateFormat('MM/dd').format(points.first.recordedAt.toLocal()),
-              style: TextStyle(color: c.textTertiary, fontSize: 11.5),
-            ),
-            Text(
-              'Min ${minV.toStringAsFixed(1)} · Max ${maxV.toStringAsFixed(1)} $unit',
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            Text(
-              DateFormat('MM/dd').format(points.last.recordedAt.toLocal()),
-              style: TextStyle(color: c.textTertiary, fontSize: 11.5),
-            ),
-          ],
+          onPressed: _openMoreMenu,
         ),
       ],
-    );
-  }
-}
-
-class _GreenCircleBadge extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-
-  const _GreenCircleBadge({required this.icon, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: Icon(icon, color: Colors.white, size: 17),
+      heroValue: period.heroValue,
+      heroUnit: period.heroUnit,
+      heroSubtitle: period.heroSubtitle,
+      bars: period.bars,
+      xAxisTicks: period.xAxisTicks,
+      autoScaleMin: true,
+      integerYAxis: false,
+      defaultMaxY: period.defaultMaxY,
+      summaryItems: period.summaryItems,
+      aboutContent: AboutMetricContent.weight,
+      dataSourceLabel: miResolveDataSourceLabel(profile?.displayName),
+      loading: _loading,
     );
   }
 }

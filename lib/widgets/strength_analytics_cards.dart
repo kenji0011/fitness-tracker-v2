@@ -241,7 +241,7 @@ class StrengthOverviewRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       hasLoadSubtitle
-                          ? 'Last ${analytics.trainingLoadPoints.length} sessions'
+                          ? 'Last ${analytics.trainingLoadPoints.length} ${analytics.trainingLoadPoints.length == 1 ? 'session' : 'sessions'}'
                           : 'No sessions yet',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

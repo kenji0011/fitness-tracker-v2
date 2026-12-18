@@ -14,6 +14,7 @@ class TempoJiggicons {
     'heart',
     'dumbbell',
     'trophy',
+    'message',
     'drop',
     'weather-moon',
     'flash',

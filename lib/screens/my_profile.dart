@@ -32,8 +32,6 @@ import 'about_app_screen.dart';
 import 'appearance_settings_screen.dart';
 import 'avatar_crop_screen.dart';
 import 'intro_walkthrough_screen.dart';
-import 'permissions_screen.dart';
-import 'terms_and_conditions_screen.dart';
 
 class MyProfile extends StatefulWidget {
   final int refreshVersion;
@@ -52,6 +50,7 @@ class MyProfile extends StatefulWidget {
 }
 
 class _MyProfileState extends State<MyProfile> {
+  final GlobalKey _aboutTempoTileKey = GlobalKey();
   final ImagePicker _imagePicker = ImagePicker();
   String _weightUnit = 'kg';
   bool _liveStepsEnabled = false;
@@ -1217,12 +1216,14 @@ class _MyProfileState extends State<MyProfile> {
                       ),
                       child: Stack(
                         children: [
-                          // Bespoke Fitness Track & Pulse Vector Backdrop
+                          // Bespoke Dotted Matrix + Slanted Dumbbell Shadow Overlay Backdrop
                           Positioned.fill(
-                            child: CustomPaint(
-                              painter: _ProfileFitnessBackdropPainter(
-                                isDark: c.isDark,
-                                accent: c.accent,
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                painter: _ProfileFitnessBackdropPainter(
+                                  isDark: c.isDark,
+                                  accent: c.accent,
+                                ),
                               ),
                             ),
                           ),
@@ -1399,30 +1400,6 @@ class _MyProfileState extends State<MyProfile> {
                       onTap: () => profileProvider.lockSession(),
                     ),
                     _settingTile(
-                      icon: CupertinoIcons.slider_horizontal_3,
-                      badgeColor: const Color(0xFFFF9F0A),
-                      title: 'Device permissions',
-                      c: c,
-                      onTapWithContext: (rowCtx) => pushTempoMorphRoute<void>(
-                        context: context,
-                        sourceContext: rowCtx,
-                        sourceBorderRadius: 18,
-                        builder: (_) => const PermissionsScreen(),
-                      ),
-                    ),
-                    _settingTile(
-                      icon: Icons.verified_user_rounded,
-                      badgeColor: const Color(0xFF7A6FF0),
-                      title: 'Privacy & terms',
-                      c: c,
-                      onTapWithContext: (rowCtx) => pushTempoMorphRoute<void>(
-                        context: context,
-                        sourceContext: rowCtx,
-                        sourceBorderRadius: 18,
-                        builder: (_) => const TermsAndConditionsScreen(),
-                      ),
-                    ),
-                    _settingTile(
                       icon: CupertinoIcons.question,
                       badgeColor: const Color(0xFF30B0C7),
                       title: 'App guide',
@@ -1441,28 +1418,31 @@ class _MyProfileState extends State<MyProfile> {
                       valueListenable: AppUpdateService.availableRelease,
                       builder: (context, pendingRelease, _) {
                         final hasUpdate = pendingRelease != null;
-                        return _settingTile(
-                          icon: CupertinoIcons.info_circle,
-                          badgeColor: const Color(0xFF0A84FF),
-                          title: 'About Tempo',
-                          trailingWidget: hasUpdate
-                              ? Container(
-                                  width: 8,
-                                  height: 8,
-                                  margin: const EdgeInsets.only(right: 6),
-                                  decoration: BoxDecoration(
-                                    color: c.accent,
-                                    shape: BoxShape.circle,
-                                  ),
-                                )
-                              : null,
-                          c: c,
-                          onTapWithContext: (rowCtx) =>
-                              pushTempoMorphRoute<void>(
-                            context: context,
-                            sourceContext: rowCtx,
-                            sourceBorderRadius: 18,
-                            builder: (_) => const AboutAppScreen(),
+                        return RepaintBoundary(
+                          key: _aboutTempoTileKey,
+                          child: _settingTile(
+                            icon: CupertinoIcons.info_circle,
+                            badgeColor: const Color(0xFF0A84FF),
+                            title: 'About Tempo',
+                            trailingWidget: hasUpdate
+                                ? Container(
+                                    width: 8,
+                                    height: 8,
+                                    margin: const EdgeInsets.only(right: 6),
+                                    decoration: BoxDecoration(
+                                      color: c.accent,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  )
+                                : null,
+                            c: c,
+                            onTap: () => pushTempoMorphRoute<void>(
+                              context: context,
+                              sourceKey: _aboutTempoTileKey,
+                              sourceBorderRadius: 18,
+                              sourceColor: c.card,
+                              builder: (_) => const AboutAppScreen(),
+                            ),
                           ),
                         );
                       },
@@ -1645,9 +1625,9 @@ class _MyProfileState extends State<MyProfile> {
   }
 }
 
-/// Bespoke Impeller-native fitness backdrop for the centered Profile hero card:
-/// concentric running-track arcs, subtle halftone dot field, rhythmic tempo
-/// pulse horizon, and warm Tempo Orange upper-center glow.
+/// Bespoke Impeller-native backdrop for the centered Profile hero card:
+/// full-bleed architectural dotted pattern behind all content, warm ambient
+/// Tempo Orange glow, and a slanted physical dumbbell shadow overlay.
 class _ProfileFitnessBackdropPainter extends CustomPainter {
   final bool isDark;
   final Color accent;
@@ -1661,95 +1641,159 @@ class _ProfileFitnessBackdropPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
 
-    // 1. Ambient Tempo Orange radial warmth behind the centered avatar
+    // 1. Subtle ambient Tempo Orange radial warmth behind the centered avatar
     final glowPaint = Paint()
       ..shader = RadialGradient(
-        center: const Alignment(0, -0.45),
-        radius: 0.92,
+        center: const Alignment(0, -0.42),
+        radius: 0.95,
         colors: [
-          accent.withValues(alpha: isDark ? 0.22 : 0.14),
-          accent.withValues(alpha: isDark ? 0.05 : 0.03),
+          accent.withValues(alpha: isDark ? 0.20 : 0.12),
+          accent.withValues(alpha: isDark ? 0.05 : 0.025),
           Colors.transparent,
         ],
-        stops: const [0.0, 0.55, 1.0],
+        stops: const [0.0, 0.56, 1.0],
       ).createShader(rect);
     canvas.drawRect(rect, glowPaint);
 
-    // 2. Subtle athletic halftone dot grid across upper backdrop
-    final dotPaint = Paint()
-      ..color = (isDark ? Colors.white : Colors.black)
-          .withValues(alpha: isDark ? 0.065 : 0.045);
-    const spacing = 14.0;
-    for (double y = 12; y < size.height * 0.72; y += spacing) {
-      final fade = (1.0 - (y / (size.height * 0.72))).clamp(0.0, 1.0);
-      dotPaint.color = (isDark ? Colors.white : Colors.black)
-          .withValues(alpha: (isDark ? 0.07 : 0.05) * fade);
-      for (double x = 12; x < size.width - 8; x += spacing) {
-        canvas.drawCircle(Offset(x, y), 0.9, dotPaint);
+    // 2. Full-card dotted pattern behind all content with soft edge feathering
+    const spacing = 13.0;
+    final dotBaseColor = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final maxDotAlpha = isDark ? 0.095 : 0.072;
+    final dotPaint = Paint()..style = PaintingStyle.fill;
+    final cx = size.width * 0.5;
+    final cy = size.height * 0.5;
+    final maxDist = math.sqrt(cx * cx + cy * cy);
+
+    for (double y = 10; y < size.height - 6; y += spacing) {
+      for (double x = 10; x < size.width - 6; x += spacing) {
+        final dx = x - cx;
+        final dy = y - cy;
+        final distNorm = (math.sqrt(dx * dx + dy * dy) / maxDist).clamp(0.0, 1.0);
+        // Keep dots crisp across the whole backdrop, subtly softer at far corners
+        final alpha = maxDotAlpha * (1.0 - distNorm * 0.42);
+        dotPaint.color = dotBaseColor.withValues(alpha: alpha);
+        canvas.drawCircle(Offset(x, y), 1.05, dotPaint);
       }
     }
 
-    // 3. Concentric athletic track / stadium lane arcs radiating around avatar
-    final center = Offset(size.width * 0.5, 68);
-    final arcBase = isDark ? Colors.white : const Color(0xFF1A1D24);
-    final radii = [58.0, 82.0, 108.0, 138.0];
-    for (int i = 0; i < radii.length; i++) {
-      final r = radii[i];
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = i == 0 ? 1.0 : 0.75
-        ..color = (i == 0 ? accent : arcBase)
-            .withValues(alpha: (isDark ? 0.14 : 0.09) * (1.0 - i * 0.16));
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: r),
-        math.pi * 0.12,
-        math.pi * 0.76,
-        false,
-        paint,
-      );
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: r),
-        math.pi * 1.12,
-        math.pi * 0.76,
-        false,
-        paint,
-      );
-    }
+    // 3. Large slanted dumbbell shadow overlay sweeping behind the card content
+    _paintSlantedDumbbellShadow(
+      canvas: canvas,
+      center: Offset(size.width * 0.80, size.height * 0.58),
+      angleRad: -0.44, // ~ -25 degrees slanted overlay
+      scale: (size.width / 340.0).clamp(0.85, 1.25),
+      opacityScale: 1.0,
+    );
 
-    // 4. Subtle rhythmic tempo / ECG pulse trace behind the avatar midline
-    final midY = 68.0;
-    final path = Path()
-      ..moveTo(0, midY)
-      ..lineTo(size.width * 0.16, midY)
-      ..lineTo(size.width * 0.21, midY - 8)
-      ..lineTo(size.width * 0.25, midY + 12)
-      ..lineTo(size.width * 0.29, midY - 16)
-      ..lineTo(size.width * 0.33, midY + 6)
-      ..lineTo(size.width * 0.37, midY)
-      ..lineTo(size.width * 0.63, midY)
-      ..lineTo(size.width * 0.67, midY - 6)
-      ..lineTo(size.width * 0.71, midY + 14)
-      ..lineTo(size.width * 0.75, midY - 15)
-      ..lineTo(size.width * 0.79, midY + 7)
-      ..lineTo(size.width * 0.84, midY)
-      ..lineTo(size.width, midY);
+    // Subtle secondary balancing dumbbell shadow echo on upper-left
+    _paintSlantedDumbbellShadow(
+      canvas: canvas,
+      center: Offset(size.width * 0.14, size.height * 0.26),
+      angleRad: -0.44,
+      scale: (size.width / 340.0).clamp(0.85, 1.25) * 0.56,
+      opacityScale: 0.52,
+    );
+  }
 
-    final pulsePaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
+  void _paintSlantedDumbbellShadow({
+    required Canvas canvas,
+    required Offset center,
+    required double angleRad,
+    required double scale,
+    required double opacityScale,
+  }) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(angleRad);
+    canvas.scale(scale);
+
+    final dumbbellPath = Path()
+      // Center knurled bar
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-64, -7.5, 128, 15),
+          const Radius.circular(6),
+        ),
+      )
+      // Left inner heavy plate
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-76, -42, 22, 84),
+          const Radius.circular(8),
+        ),
+      )
+      // Left outer bevel plate
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-96, -32, 16, 64),
+          const Radius.circular(7),
+        ),
+      )
+      // Left end cap
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-105, -13, 7, 26),
+          const Radius.circular(3.5),
+        ),
+      )
+      // Right inner heavy plate
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(54, -42, 22, 84),
+          const Radius.circular(8),
+        ),
+      )
+      // Right outer bevel plate
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(80, -32, 16, 64),
+          const Radius.circular(7),
+        ),
+      )
+      // Right end cap
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(98, -13, 7, 26),
+          const Radius.circular(3.5),
+        ),
+      );
+
+    // Soft cast shadow behind the dumbbell silhouette
+    canvas.save();
+    canvas.translate(4, 9);
+    final castShadowPaint = Paint()
+      ..color = (isDark ? Colors.black : const Color(0xFF1C1C1E))
+          .withValues(alpha: (isDark ? 0.34 : 0.085) * opacityScale)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
+    canvas.drawPath(dumbbellPath, castShadowPaint);
+    canvas.restore();
+
+    // Translucent directional gradient shadow overlay
+    final overlayBase = isDark ? Colors.white : const Color(0xFF1C1C1E);
+    final overlayPaint = Paint()
       ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
         colors: [
-          Colors.transparent,
-          accent.withValues(alpha: isDark ? 0.34 : 0.26),
-          Colors.transparent,
-          accent.withValues(alpha: isDark ? 0.34 : 0.26),
-          Colors.transparent,
+          overlayBase.withValues(
+            alpha: (isDark ? 0.115 : 0.085) * opacityScale,
+          ),
+          overlayBase.withValues(
+            alpha: (isDark ? 0.045 : 0.032) * opacityScale,
+          ),
         ],
-        stops: const [0.0, 0.25, 0.50, 0.75, 1.0],
-      ).createShader(rect);
-    canvas.drawPath(path, pulsePaint);
+      ).createShader(const Rect.fromLTWH(-110, -48, 220, 96));
+    canvas.drawPath(dumbbellPath, overlayPaint);
+
+    // Faint specular rim along top edge of the slanted dumbbell overlay
+    final rimPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.85
+      ..color = (isDark ? Colors.white : Colors.black)
+          .withValues(alpha: (isDark ? 0.09 : 0.04) * opacityScale);
+    canvas.drawPath(dumbbellPath, rimPaint);
+
+    canvas.restore();
   }
 
   @override

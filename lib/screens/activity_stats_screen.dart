@@ -292,46 +292,40 @@ class _ActivityStatsScreenState extends State<ActivityStatsScreen> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                _GoalSliderRow(
+                _GoalStepperRow(
                   icon: CupertinoIcons.flame_fill,
                   label: 'Calories',
                   valueText: '${NumberFormat('#,###').format(tempCal)} kcal',
-                  value: tempCal.toDouble().clamp(200, 3000),
+                  value: tempCal,
                   min: 200,
                   max: 3000,
-                  divisions: 56,
+                  step: 50,
                   color: _calColor,
-                  onChanged: (v) {
-                    setModalState(() => tempCal = (v / 50).round() * 50);
-                  },
+                  onChanged: (v) => setModalState(() => tempCal = v),
                 ),
                 const SizedBox(height: 10),
-                _GoalSliderRow(
+                _GoalStepperRow(
                   icon: Icons.directions_walk_rounded,
                   label: 'Steps',
                   valueText: '${NumberFormat('#,###').format(tempSteps)} steps',
-                  value: tempSteps.toDouble().clamp(2000, 25000),
+                  value: tempSteps,
                   min: 2000,
                   max: 25000,
-                  divisions: 46,
+                  step: 500,
                   color: _stepColor,
-                  onChanged: (v) {
-                    setModalState(() => tempSteps = (v / 500).round() * 500);
-                  },
+                  onChanged: (v) => setModalState(() => tempSteps = v),
                 ),
                 const SizedBox(height: 10),
-                _GoalSliderRow(
+                _GoalStepperRow(
                   icon: CupertinoIcons.clock_fill,
                   label: 'Activity time',
                   valueText: '$tempMin min',
-                  value: tempMin.toDouble().clamp(15, 180),
+                  value: tempMin,
                   min: 15,
                   max: 180,
-                  divisions: 33,
+                  step: 5,
                   color: _minColor,
-                  onChanged: (v) {
-                    setModalState(() => tempMin = (v / 5).round() * 5);
-                  },
+                  onChanged: (v) => setModalState(() => tempMin = v),
                 ),
                 const SizedBox(height: 20),
                 TempoBouncyButton(
@@ -1370,109 +1364,120 @@ class _WeeklyGoalGridPainter extends CustomPainter {
       oldDelegate.gridColor != gridColor;
 }
 
-class _GoalSliderRow extends StatelessWidget {
+class _GoalStepperRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String valueText;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
+  final int value;
+  final int min;
+  final int max;
+  final int step;
   final Color color;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<int> onChanged;
 
-  const _GoalSliderRow({
+  const _GoalStepperRow({
     required this.icon,
     required this.label,
     required this.valueText,
     required this.value,
     required this.min,
     required this.max,
-    required this.divisions,
+    required this.step,
     required this.color,
     required this.onChanged,
   });
+
+  void _nudge(int delta) {
+    final next = (value + delta).clamp(min, max);
+    if (next == value) return;
+    HapticFeedback.selectionClick();
+    onChanged(next);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: BoxDecoration(
         color: c.searchBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: c.isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.045),
-        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: Colors.white, size: 14),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: c.isDark ? 0.22 : 0.13),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  valueText,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ],
+          Container(
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: Colors.white, size: 14),
           ),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 4,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-              activeTrackColor: color,
-              inactiveTrackColor: c.divider,
-              thumbColor: color,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            child: Slider(
-              value: value,
-              min: min,
-              max: max,
-              divisions: divisions,
-              onChanged: (v) {
-                HapticFeedback.selectionClick();
-                onChanged(v);
-              },
+          ),
+          _stepBtn(
+            icon: Icons.remove_rounded,
+            enabled: value > min,
+            onTap: () => _nudge(-step),
+            c: c,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              valueText,
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
+          ),
+          _stepBtn(
+            icon: Icons.add_rounded,
+            enabled: value < max,
+            onTap: () => _nudge(step),
+            c: c,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _stepBtn({
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+    required AppColors c,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? onTap : null,
+      child: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(
+          color: enabled ? c.card : c.card.withValues(alpha: 0.45),
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          icon,
+          size: 16,
+          color: enabled
+              ? c.textPrimary
+              : c.textTertiary.withValues(alpha: 0.45),
+        ),
       ),
     );
   }

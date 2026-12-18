@@ -58,6 +58,7 @@ class _PhotoCompareScreenState extends State<PhotoCompareScreen> {
     return Image.file(
       File(photo.filePath),
       fit: BoxFit.cover,
+      cacheWidth: 1200,
       gaplessPlayback: true,
       filterQuality: FilterQuality.medium,
     );

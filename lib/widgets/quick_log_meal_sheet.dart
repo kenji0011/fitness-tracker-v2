@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/offline_food_catalog.dart';
+import '../services/animation_speed_service.dart';
+import '../services/appearance_service.dart';
 import '../services/nutrition_store_service.dart';
 import '../theme/app_colors.dart';
 import 'bitchord_segmented_slider.dart';
@@ -10,6 +14,8 @@ import 'hyperos_dropdown_menu.dart';
 import 'ios_stretch_sheet.dart';
 import 'liquid_glass_surface.dart';
 import 'nutrition_visuals.dart';
+import 'tempo_food_thumbnail.dart';
+import 'tempo_spring_physics.dart';
 import 'tempo_toast.dart';
 
 /// Opens Tempo's fast offline Quick Log Meal bottom sheet via [showTempoSheet].
@@ -70,6 +76,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
   final TextEditingController _fatCtrl = TextEditingController();
 
   int _tabIndex = 0; // 0 = Foods, 1 = Saved, 2 = Custom
+  int _prevTabIndex = 0;
   String _selectedCategory = 'All';
   late MealSlot _slot;
   OfflineFoodItem? _selectedFood;
@@ -251,12 +258,38 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
     }
   }
 
+  bool get _reduceMotion =>
+      TempoAppearanceService.instance.reduceAnimation ||
+      MediaQuery.disableAnimationsOf(context);
+
+  void _switchTab(int nextIndex) {
+    if (nextIndex == _tabIndex) return;
+    HapticFeedback.selectionClick();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _prevTabIndex = _tabIndex;
+      _tabIndex = nextIndex;
+      _selectedFood = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final maxH = MediaQuery.sizeOf(context).height * 0.86;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final maxH = screenH * 0.88;
+    final bottomPad = (bottomInset > 0 ? bottomInset : safeBottom) + 16;
+    // Available vertical viewport strictly below the sheet header + segmented bar
+    final availableContentH = (maxH - bottomPad - 126.0).clamp(180.0, 560.0);
+    final reduced = _reduceMotion;
+    final tabDir = _tabIndex >= _prevTabIndex ? 1.0 : -1.0;
+    final switchDur = reduced
+        ? const Duration(milliseconds: 140)
+        : TempoAnimationSpeedService.instance.scale(
+            const Duration(milliseconds: 320),
+          );
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),
@@ -265,13 +298,13 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
           20,
           4,
           20,
-          (bottomInset > 0 ? bottomInset : safeBottom) + 16,
+          bottomPad,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Editorial Header: Title + Anchored Meal Slot Dropdown + Close
+            // Unified Editorial Header: Title + Borderless Meal Slot Pill + Close
             Row(
               children: [
                 Text(
@@ -288,13 +321,13 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                   key: _slotAnchorKey,
                   behavior: HitTestBehavior.opaque,
                   onTap: _pickMealSlot,
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
                     height: 34,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 13),
                     decoration: BoxDecoration(
                       color: c.searchBg,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: c.cardBorder, width: 0.7),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -309,8 +342,8 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                         ),
                         const SizedBox(width: 4),
                         Icon(
-                          CupertinoIcons.chevron_down,
-                          size: 12,
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 16,
                           color: c.textSecondary,
                         ),
                       ],
@@ -328,8 +361,8 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      CupertinoIcons.xmark,
-                      size: 16,
+                      Icons.close_rounded,
+                      size: 17,
                       color: c.textSecondary,
                     ),
                   ),
@@ -344,23 +377,122 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
               selectedIndex: _tabIndex,
               height: 40,
               fontSize: 13,
-              onChanged: (i) {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _tabIndex = i;
-                  _selectedFood = null;
-                });
-              },
+              onChanged: _switchTab,
             ),
             const SizedBox(height: 12),
 
-            // Active Tab Content
+            // 120Hz Spring Sheet Height Morph + Zero-Ghosting Directional Tab Transition
             Flexible(
-              child: _tabIndex == 0
-                  ? _buildFoodsTab(c)
-                  : (_tabIndex == 1
-                      ? _buildSavedTab(c)
-                      : _buildCustomTab(c)),
+              child: ClipRect(
+                child: AnimatedSize(
+                  duration: switchDur,
+                  curve: reduced ? Curves.easeOut : TempoSpringCurves.morphOpen,
+                  alignment: Alignment.topCenter,
+                  child: AnimatedSwitcher(
+                    duration: switchDur,
+                    reverseDuration: switchDur,
+                    switchInCurve: Curves.linear,
+                    switchOutCurve: Curves.linear,
+                    layoutBuilder: (currentChild, previousChildren) {
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.topCenter,
+                        children: [
+                          // Outgoing tabs are Positioned so they never inflate
+                          // the Stack height; AnimatedSize immediately springs
+                          // the sheet to currentChild's exact target height.
+                          for (final prev in previousChildren)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: IgnorePointer(child: prev),
+                            ),
+                          if (currentChild != null) currentChild,
+                        ],
+                      );
+                    },
+                    transitionBuilder: (child, animation) {
+                      if (reduced) {
+                        return FadeTransition(opacity: animation, child: child);
+                      }
+                      final isIncoming =
+                          child.key == ValueKey<int>(_tabIndex);
+                      if (isIncoming) {
+                        // Incoming tab: crisp spring glide + subtle scale settle
+                        // fading in right as the exiting tab finishes clearing.
+                        final glide = CurvedAnimation(
+                          parent: animation,
+                          curve: TempoSpringCurves.morphOpen,
+                        );
+                        final fade = CurvedAnimation(
+                          parent: animation,
+                          curve: const Interval(
+                            0.14,
+                            0.70,
+                            curve: Curves.easeOut,
+                          ),
+                        );
+                        return FadeTransition(
+                          opacity: fade,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: Offset(0.14 * tabDir, 0),
+                              end: Offset.zero,
+                            ).animate(glide),
+                            child: ScaleTransition(
+                              alignment: Alignment.topCenter,
+                              scale: Tween<double>(
+                                begin: 0.985,
+                                end: 1.0,
+                              ).animate(glide),
+                              child: child,
+                            ),
+                          ),
+                        );
+                      }
+
+                      // Outgoing tab: animation runs 1.0 -> 0.0, so Interval(0.62, 1.0)
+                      // clears opacity cleanly in the first ~120ms (zero ghosting!)
+                      // while gliding away in the opposite horizontal direction.
+                      final exitFade = CurvedAnimation(
+                        parent: animation,
+                        curve: const Interval(
+                          0.62,
+                          1.0,
+                          curve: Curves.easeOut,
+                        ),
+                      );
+                      final exitSlide = CurvedAnimation(
+                        parent: animation,
+                        curve: const Interval(
+                          0.35,
+                          1.0,
+                          curve: Curves.easeOutCubic,
+                        ),
+                      );
+                      return FadeTransition(
+                        opacity: exitFade,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: Offset(-0.12 * tabDir, 0),
+                            end: Offset.zero,
+                          ).animate(exitSlide),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: KeyedSubtree(
+                      key: ValueKey<int>(_tabIndex),
+                      child: _tabIndex == 0
+                          ? _buildFoodsTab(c, availableContentH)
+                          : (_tabIndex == 1
+                              ? _buildSavedTab(c, availableContentH)
+                              : _buildCustomTab(c, availableContentH)),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -368,32 +500,32 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
     );
   }
 
-  Widget _buildFoodsTab(AppColors c) {
+  Widget _buildFoodsTab(AppColors c, double maxContentHeight) {
     final results = OfflineFoodCatalog.search(
       query: _searchCtrl.text,
       category: _selectedCategory,
     );
+    // Search bar (44) + gap (10) + pills (32) + gap (10) = 96
+    final listHeight = (maxContentHeight - 96.0).clamp(160.0, 460.0);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Tempo Capsule Pill Search Bar (matches Workouts search bar)
+        // Borderless Recessed Capsule Search Bar (zero outline)
         AnimatedContainer(
           duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOutCubic,
           height: 44,
           decoration: BoxDecoration(
-            color: c.searchBg,
+            color: _searchFocused
+                ? (c.isDark
+                    ? const Color(0xFF343438)
+                    : const Color(0xFFE3E3EA))
+                : c.searchBg,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: _searchFocused
-                  ? c.accent.withValues(alpha: 0.55)
-                  : (c.isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.black.withValues(alpha: 0.06)),
-              width: 1.0,
-            ),
           ),
           child: TextField(
+            key: const ValueKey('log_meal_search_input'),
             controller: _searchCtrl,
             focusNode: _searchFocus,
             onChanged: (_) => setState(() {}),
@@ -408,17 +540,17 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
               isDense: true,
               hintText: 'Search adobo, rice, chicken, egg...',
               hintStyle: TextStyle(
-                color: c.textTertiary,
+                color: c.textHint,
                 fontSize: 14.5,
                 fontWeight: FontWeight.w400,
               ),
               prefixIcon: Icon(
-                CupertinoIcons.search,
-                size: 17,
+                Icons.search_rounded,
+                size: 19,
                 color: _searchFocused ? c.accent : c.textTertiary,
               ),
               prefixIconConstraints: const BoxConstraints(
-                minWidth: 40,
+                minWidth: 42,
                 minHeight: 44,
               ),
               suffixIcon: _searchCtrl.text.isNotEmpty
@@ -432,7 +564,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                         width: 40,
                         height: 44,
                         child: Icon(
-                          CupertinoIcons.xmark_circle_fill,
+                          Icons.cancel_rounded,
                           size: 17,
                           color: c.textTertiary,
                         ),
@@ -456,11 +588,12 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
         ),
         const SizedBox(height: 10),
 
-        // Inverted Minimal Category Pills
+        // Inverted Minimal Category Pills with spring scale feedback
         SizedBox(
           height: 32,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
             itemCount: OfflineFoodCatalog.categories.length,
             separatorBuilder: (_, __) => const SizedBox(width: 7),
             itemBuilder: (_, idx) {
@@ -469,11 +602,15 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
               return GestureDetector(
                 onTap: () {
                   HapticFeedback.selectionClick();
-                  setState(() => _selectedCategory = cat);
+                  setState(() {
+                    _selectedCategory = cat;
+                    _selectedFood = null;
+                  });
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
+                  duration: const Duration(milliseconds: 180),
+                  curve: TempoSpringCurves.morphOpen,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: active ? c.textPrimary : c.searchBg,
@@ -494,54 +631,63 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
         ),
         const SizedBox(height: 10),
 
-        // Editorial Hairline-Divided Catalog List
-        Flexible(
-          child: results.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'No matching foods',
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Switch to Custom to log any meal and save it',
-                        style: TextStyle(
-                          color: c.textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
+        // Visual Food Catalog List with WebP Thumbnails (lazy bounded ListView,
+        // zero O(N) shrinkWrap layout hitch during 120Hz tab switches)
+        if (results.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'No matching foods',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
-                )
-              : ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.only(bottom: 4),
-                  itemCount: results.length,
-                  separatorBuilder: (_, __) => Divider(
-                    height: 1,
-                    thickness: 0.5,
-                    color: c.divider,
-                  ),
-                  itemBuilder: (_, idx) {
-                    final item = results[idx];
-                    final isSelected = _selectedFood?.id == item.id;
-                    return _buildEditorialFoodRow(item, isSelected, c);
-                  },
                 ),
-        ),
+                const SizedBox(height: 4),
+                Text(
+                  'Switch to Custom to log any meal and save it',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          SizedBox(
+            height: listHeight,
+            child: ListView.separated(
+              key: ValueKey('food_list_$_selectedCategory'),
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 4),
+              itemCount: results.length,
+              separatorBuilder: (_, __) => Divider(
+                height: 1,
+                thickness: 0.5,
+                indent: 64,
+                color: c.divider,
+              ),
+              itemBuilder: (_, idx) {
+                final item = results[idx];
+                final isSelected = _selectedFood?.id == item.id;
+                return _StaggeredFoodRow(
+                  index: idx,
+                  reduced: _reduceMotion,
+                  child: _buildVisualFoodRow(item, isSelected, c),
+                );
+              },
+            ),
+          ),
       ],
     );
   }
 
-  Widget _buildEditorialFoodRow(
+  Widget _buildVisualFoodRow(
     OfflineFoodItem item,
     bool isSelected,
     AppColors c,
@@ -551,10 +697,15 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
     final pro = (item.proteinG * mult).round();
     final carb = (item.carbsG * mult).round();
     final fat = (item.fatG * mult).round();
+    final reduced = _reduceMotion;
 
     return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
+      duration: reduced
+          ? Duration.zero
+          : TempoAnimationSpeedService.instance.scale(
+              const Duration(milliseconds: 250),
+            ),
+      curve: TempoSpringCurves.morphOpen,
       alignment: Alignment.topCenter,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -573,9 +724,17 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
               });
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: [
+                  // Food Photograph Thumbnail
+                  TempoFoodThumbnail(
+                    assetPath: item.imageAsset,
+                    category: item.category,
+                    size: 52,
+                    borderRadius: 14,
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -585,40 +744,38 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: isSelected ? c.accent : c.textPrimary,
+                            color: c.textPrimary,
                             fontSize: 14.8,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.2,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
+                        const SizedBox(height: 2),
+                        Text(
+                          item.servingLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textTertiary,
+                            fontSize: 11.6,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
                           children: [
-                            Flexible(
-                              child: Text(
-                                item.servingLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.textTertiary,
-                                  fontSize: 11.8,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
                             _macroMicroPill(
                               'P ${pro}g',
                               NutritionColors.protein,
                               c,
                             ),
-                            const SizedBox(width: 4),
                             _macroMicroPill(
                               'C ${carb}g',
                               NutritionColors.carbs,
                               c,
                             ),
-                            const SizedBox(width: 4),
                             _macroMicroPill(
                               'F ${fat}g',
                               NutritionColors.fat,
@@ -629,18 +786,24 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        '$cal',
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          height: 1.05,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      TweenAnimationBuilder<int>(
+                        tween: IntTween(begin: cal, end: cal),
+                        duration: reduced
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        builder: (_, val, __) => Text(
+                          '$val',
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            height: 1.05,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                       Text(
@@ -663,16 +826,18 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                               item,
                               servingsOverride: isSelected ? _servings : 1.0,
                             ),
-                    child: Container(
-                      width: 32,
-                      height: 32,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: TempoSpringCurves.morphOpen,
+                      width: 34,
+                      height: 34,
                       decoration: BoxDecoration(
                         color: isSelected ? c.accent : c.searchBg,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        CupertinoIcons.add,
-                        size: 16,
+                        Icons.add_rounded,
+                        size: 18,
                         color: isSelected ? Colors.white : c.textPrimary,
                       ),
                     ),
@@ -690,7 +855,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
                   color: c.searchBg,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -706,14 +871,15 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                                 setState(() => _servings = step);
                               },
                               child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 140),
+                                duration: const Duration(milliseconds: 160),
+                                curve: TempoSpringCurves.morphOpen,
                                 height: 34,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   color: _servings == step
                                       ? c.textPrimary
                                       : c.card,
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(11),
                                 ),
                                 child: Text(
                                   step == step.roundToDouble()
@@ -787,7 +953,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
     );
   }
 
-  Widget _buildSavedTab(AppColors c) {
+  Widget _buildSavedTab(AppColors c, double maxContentHeight) {
     if (_savedMeals.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 28),
@@ -802,7 +968,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                CupertinoIcons.bookmark_fill,
+                Icons.bookmark_rounded,
                 size: 22,
                 color: c.accent,
               ),
@@ -830,7 +996,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
               height: 44,
               backgroundColor: c.accent,
               foregroundColor: Colors.white,
-              onPressed: () => setState(() => _tabIndex = 2),
+              onPressed: () => _switchTab(2),
               child: const Text(
                 'Create Custom Meal',
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
@@ -841,98 +1007,115 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
       );
     }
 
-    return ListView.separated(
-      shrinkWrap: true,
-      itemCount: _savedMeals.length,
-      separatorBuilder: (_, __) => Divider(
-        height: 1,
-        thickness: 0.5,
-        color: c.divider,
-      ),
-      itemBuilder: (_, idx) {
-        final meal = _savedMeals[idx];
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      meal.name,
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 14.8,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(
-                          '${meal.calories} kcal',
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _macroMicroPill(
-                          'P ${meal.proteinG.round()}g',
-                          NutritionColors.protein,
-                          c,
-                        ),
-                        const SizedBox(width: 4),
-                        _macroMicroPill(
-                          'C ${meal.carbsG.round()}g',
-                          NutritionColors.carbs,
-                          c,
-                        ),
-                        const SizedBox(width: 4),
-                        _macroMicroPill(
-                          'F ${meal.fatG.round()}g',
-                          NutritionColors.fat,
-                          c,
-                        ),
-                      ],
-                    ),
-                  ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxContentHeight),
+      child: ListView.separated(
+        shrinkWrap: true,
+        physics: const BouncingScrollPhysics(),
+        itemCount: _savedMeals.length,
+        separatorBuilder: (_, __) => Divider(
+          height: 1,
+          thickness: 0.5,
+          indent: 58,
+          color: c.divider,
+        ),
+        itemBuilder: (_, idx) {
+          final meal = _savedMeals[idx];
+          final matched = OfflineFoodCatalog.matchByName(meal.name);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                TempoFoodThumbnail(
+                  assetPath: matched?.imageAsset,
+                  category: matched?.category,
+                  size: 46,
+                  borderRadius: 12,
                 ),
-              ),
-              GestureDetector(
-                onTap: () => _deleteSavedMeal(meal),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    CupertinoIcons.trash,
-                    size: 16,
-                    color: c.textTertiary,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        meal.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 14.8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(
+                            '${meal.calories} kcal',
+                            style: TextStyle(
+                              color: c.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _macroMicroPill(
+                            'P ${meal.proteinG.round()}g',
+                            NutritionColors.protein,
+                            c,
+                          ),
+                          const SizedBox(width: 4),
+                          _macroMicroPill(
+                            'C ${meal.carbsG.round()}g',
+                            NutritionColors.carbs,
+                            c,
+                          ),
+                          const SizedBox(width: 4),
+                          _macroMicroPill(
+                            'F ${meal.fatG.round()}g',
+                            NutritionColors.fat,
+                            c,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              TempoBouncyButton(
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 15),
-                backgroundColor: c.accent,
-                foregroundColor: Colors.white,
-                onPressed: _saving ? null : () => _logSavedMeal(meal),
-                child: const Text(
-                  'Log',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                GestureDetector(
+                  onTap: () => _deleteSavedMeal(meal),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      CupertinoIcons.trash,
+                      size: 16,
+                      color: c.textTertiary,
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+                const SizedBox(width: 6),
+                TempoBouncyButton(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
+                  backgroundColor: c.accent,
+                  foregroundColor: Colors.white,
+                  onPressed: _saving ? null : () => _logSavedMeal(meal),
+                  child: const Text(
+                    'Log',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
-  Widget _buildCustomTab(AppColors c) {
+  Widget _buildCustomTab(AppColors c, double maxContentHeight) {
     final pro = double.tryParse(_proCtrl.text.trim()) ?? 0.0;
     final carb = double.tryParse(_carbCtrl.text.trim()) ?? 0.0;
     final fat = double.tryParse(_fatCtrl.text.trim()) ?? 0.0;
@@ -941,11 +1124,21 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
     final previewCal =
         (enteredCal != null && enteredCal > 0) ? enteredCal : computedCal;
 
-    return SingleChildScrollView(
+    final proKcal = (pro * 4).round();
+    final carbKcal = (carb * 4).round();
+    final fatKcal = (fat * 9).round();
+    final hasMacroSplit = proKcal + carbKcal + fatKcal > 0;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxContentHeight),
+      child: SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _labeledInput(
+          // Clean Borderless Vertical Input Boxes (zero outlines)
+          _verticalInputBox(
+            key: const ValueKey('log_meal_custom_name'),
             label: 'Meal name',
             hint: 'e.g. Chicken Breast + Rice',
             controller: _nameCtrl,
@@ -953,62 +1146,86 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
             c: c,
           ),
           const SizedBox(height: 10),
-          _labeledInput(
-            label: 'Calories (kcal)',
+          _verticalInputBox(
+            key: const ValueKey('log_meal_custom_cal'),
+            label: 'Calories',
             hint: computedCal > 0
                 ? 'Auto: $computedCal kcal'
                 : 'Auto-calculated from macros',
+            unit: 'kcal',
             controller: _calCtrl,
             keyboardType: TextInputType.number,
             c: c,
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _labeledInput(
-                  label: 'Protein (g)',
-                  hint: '0',
-                  controller: _proCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  accentDot: NutritionColors.protein,
-                  c: c,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _labeledInput(
-                  label: 'Carbs (g)',
-                  hint: '0',
-                  controller: _carbCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  accentDot: NutritionColors.carbs,
-                  c: c,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _labeledInput(
-                  label: 'Fat (g)',
-                  hint: '0',
-                  controller: _fatCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  accentDot: NutritionColors.fat,
-                  c: c,
-                ),
-              ),
-            ],
+          _verticalInputBox(
+            label: 'Protein',
+            hint: '0',
+            unit: 'g',
+            dotColor: NutritionColors.protein,
+            controller: _proCtrl,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            c: c,
           ),
+          const SizedBox(height: 10),
+          _verticalInputBox(
+            label: 'Carbs',
+            hint: '0',
+            unit: 'g',
+            dotColor: NutritionColors.carbs,
+            controller: _carbCtrl,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            c: c,
+          ),
+          const SizedBox(height: 10),
+          _verticalInputBox(
+            label: 'Fat',
+            hint: '0',
+            unit: 'g',
+            dotColor: NutritionColors.fat,
+            controller: _fatCtrl,
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            c: c,
+          ),
+
+          if (hasMacroSplit) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: SizedBox(
+                height: 6,
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: math.max(1, proKcal),
+                      child: const ColoredBox(color: NutritionColors.protein),
+                    ),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      flex: math.max(1, carbKcal),
+                      child: const ColoredBox(color: NutritionColors.carbs),
+                    ),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      flex: math.max(1, fatKcal),
+                      child: const ColoredBox(color: NutritionColors.fat),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+
           if (previewCal > 0) ...[
             const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: c.searchBg,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
                 children: [
@@ -1016,7 +1233,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                     'Total estimate',
                     style: TextStyle(
                       color: c.textSecondary,
-                      fontSize: 12,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1025,7 +1242,7 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
                     '$previewCal kcal',
                     style: TextStyle(
                       color: c.textPrimary,
-                      fontSize: 13.5,
+                      fontSize: 14.5,
                       fontWeight: FontWeight.w800,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -1034,12 +1251,13 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
+
+          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
               color: c.searchBg,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               children: [
@@ -1082,84 +1300,137 @@ class _QuickLogMealSheetBodyState extends State<_QuickLogMealSheetBody> {
           ),
         ],
       ),
+      ),
     );
   }
 
-  Widget _labeledInput({
+  Widget _verticalInputBox({
+    Key? key,
     required String label,
     required String hint,
     required TextEditingController controller,
     required TextInputType keyboardType,
     required AppColors c,
-    Color? accentDot,
+    Color? dotColor,
+    String? unit,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (accentDot != null) ...[
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: accentDot,
-                  shape: BoxShape.circle,
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: c.searchBg,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (dotColor != null) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 5),
             ],
-            Text(
-              label,
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 5),
-        Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: c.searchBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: c.divider.withValues(alpha: 0.8),
-              width: 0.7,
-            ),
           ),
-          child: TextField(
-            controller: controller,
-            keyboardType: keyboardType,
-            onChanged: (_) => setState(() {}),
-            style: TextStyle(
-              color: c.textPrimary,
-              fontSize: 14.5,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-            decoration: InputDecoration(
-              filled: false,
-              hintText: hint,
-              hintStyle: TextStyle(
-                color: c.textTertiary,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: key,
+                  controller: controller,
+                  keyboardType: keyboardType,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                  decoration: InputDecoration(
+                    filled: false,
+                    isDense: true,
+                    hintText: hint,
+                    hintStyle: TextStyle(
+                      color: c.textHint,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
               ),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              disabledBorder: InputBorder.none,
-              isDense: true,
-              contentPadding: EdgeInsets.zero,
-            ),
+              if (unit != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  unit,
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Subtle staggered spring entrance for visible catalog rows (capped at first
+/// 8 rows so long lists stay instant at 120Hz).
+class _StaggeredFoodRow extends StatelessWidget {
+  final int index;
+  final bool reduced;
+  final Widget child;
+
+  const _StaggeredFoodRow({
+    required this.index,
+    required this.reduced,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduced || index >= 8) return child;
+    final ms = 180 + index * 24;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: TempoAnimationSpeedService.instance.scale(
+        Duration(milliseconds: ms),
+      ),
+      curve: TempoSpringCurves.morphOpen,
+      builder: (_, t, inner) {
+        final alpha = t.clamp(0.0, 1.0);
+        return Opacity(
+          opacity: alpha,
+          child: Transform.translate(
+            offset: Offset(0, (1.0 - t) * 8.0),
+            child: inner,
+          ),
+        );
+      },
+      child: child,
     );
   }
 }

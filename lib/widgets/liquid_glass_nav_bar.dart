@@ -771,10 +771,18 @@ class _AskTempoGlassCircleButton extends StatefulWidget {
 
 class _AskTempoGlassCircleButtonState
     extends State<_AskTempoGlassCircleButton> {
+  final JiggIconController _jiggCtrl = JiggIconController();
   bool _pressed = false;
+
+  @override
+  void dispose() {
+    _jiggCtrl.dispose();
+    super.dispose();
+  }
 
   void _handleTap() {
     HapticFeedback.selectionClick();
+    _jiggCtrl.play();
     widget.onTap();
   }
 
@@ -799,29 +807,34 @@ class _AskTempoGlassCircleButtonState
         alignment: Alignment.center,
         children: [
           Positioned.fill(
-            child: RepaintBoundary(
-              child: _OpticalLiquidGlassDock(
-                radius: radius,
-                isDark: widget.isDark,
-                dpr: widget.dpr,
-                program: widget.program,
-                appearance: widget.appearance,
-                cardColor: widget.cardColor,
-                borderColor: widget.borderColor,
-              ),
+            child: _OpticalLiquidGlassDock(
+              radius: radius,
+              isDark: widget.isDark,
+              dpr: widget.dpr,
+              program: widget.program,
+              appearance: widget.appearance,
+              cardColor: widget.cardColor,
+              borderColor: widget.borderColor,
             ),
           ),
-          Icon(
-            CupertinoIcons.chat_bubble_text_fill,
-            size: (widget.diameter * 0.40).clamp(20.0, 24.0),
+          TempoJiggIcon(
+            'message',
+            variant: JiggIconVariant.solid,
+            size: (widget.diameter * 0.42).clamp(21.0, 25.0),
             color: widget.accentColor,
+            controller: _jiggCtrl,
+            fallbackIcon: Icons.chat_bubble_rounded,
+            semanticLabel: 'Ask Tempo',
           ),
         ],
       ),
     );
 
+    // Use KeyedSubtree (not RepaintBoundary) so the BackdropFilter inside
+    // _OpticalLiquidGlassDock samples the live scene behind the navbar
+    // identically to the adjacent navigation capsule.
     final keyedOrb = widget.buttonKey != null
-        ? RepaintBoundary(
+        ? KeyedSubtree(
             key: widget.buttonKey,
             child: orbContent,
           )
@@ -842,6 +855,7 @@ class _AskTempoGlassCircleButtonState
           duration: _pressed ? pressDur : releaseDur,
           curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
           builder: (context, p, child) {
+            if (p <= 0.001) return child!;
             final sx = 1.0 + 0.055 * p;
             final sy = 1.0 - 0.065 * p;
             return Transform(

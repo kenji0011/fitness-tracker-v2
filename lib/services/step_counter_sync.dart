@@ -21,6 +21,80 @@ class StepCounterSync {
       'live_steps_enabled_$profileId';
   static String _warningDateKey(String profileId) =>
       'live_steps_accuracy_notice_date_$profileId';
+  static String _hourlyKey(String profileId, String dateKey) =>
+      'hourly_steps_v1_${profileId}_$dateKey';
+  static String _hourlyIndexKey(String profileId) =>
+      'hourly_steps_index_v1_$profileId';
+
+  /// Loads the 24-hour step breakdown (`index 0..23`) recorded for [dateKey].
+  /// Returns a 24-element list of non-negative integers.
+  static Future<List<int>> loadHourlySteps({
+    required TempoRustDb db,
+    required String profileId,
+    required String dateKey,
+  }) async {
+    final buckets = List<int>.filled(24, 0);
+    if (profileId.isEmpty || dateKey.isEmpty) return buckets;
+    final raw = await db.getSetting(_hourlyKey(profileId, dateKey));
+    if (raw == null || raw.isEmpty) return buckets;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        final len = decoded.length < 24 ? decoded.length : 24;
+        for (int i = 0; i < len; i++) {
+          final v = (decoded[i] as num?)?.toInt() ?? 0;
+          buckets[i] = v < 0 ? 0 : v;
+        }
+      }
+    } catch (_) {}
+    return buckets;
+  }
+
+  /// Adds [delta] steps into the [hour] bucket (`0..23`) for [dateKey] and
+  /// prunes stored hourly bucket keys older than 30 days.
+  static Future<List<int>> recordHourlyDelta({
+    required TempoRustDb db,
+    required String profileId,
+    required String dateKey,
+    required int hour,
+    required int delta,
+  }) async {
+    final buckets = await loadHourlySteps(
+      db: db,
+      profileId: profileId,
+      dateKey: dateKey,
+    );
+    if (profileId.isEmpty || dateKey.isEmpty || delta <= 0) return buckets;
+    final h = hour.clamp(0, 23);
+    buckets[h] = (buckets[h] + delta).clamp(0, 200000);
+    await db.setSetting(_hourlyKey(profileId, dateKey), jsonEncode(buckets));
+
+    // Maintain a lightweight 30-day rolling index so settings never grow unbounded.
+    final idxRaw = await db.getSetting(_hourlyIndexKey(profileId));
+    final keys = <String>[];
+    if (idxRaw != null && idxRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(idxRaw);
+        if (decoded is List) {
+          for (final item in decoded) {
+            final s = item?.toString() ?? '';
+            if (s.isNotEmpty) keys.add(s);
+          }
+        }
+      } catch (_) {}
+    }
+    if (!keys.contains(dateKey)) {
+      keys.add(dateKey);
+      keys.sort();
+      while (keys.length > 30) {
+        final expired = keys.removeAt(0);
+        await db.setSetting(_hourlyKey(profileId, expired), '');
+      }
+      await db.setSetting(_hourlyIndexKey(profileId), jsonEncode(keys));
+    }
+
+    return buckets;
+  }
 
   /// Returns `true` if the Live Step Counter accuracy notice should be shown
   /// when toggling ON (returns `false` only if dismissed earlier today).
@@ -208,6 +282,14 @@ class StepCounterSync {
       profileId: profileId,
       dateKey: todayKey,
       steps: updatedTotal,
+    );
+    final nowLocal = DateTime.fromMillisecondsSinceEpoch(nowMs).toLocal();
+    await recordHourlyDelta(
+      db: db,
+      profileId: profileId,
+      dateKey: todayKey,
+      hour: nowLocal.hour,
+      delta: result.delta,
     );
     return updatedTotal;
   }

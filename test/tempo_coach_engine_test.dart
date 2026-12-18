@@ -1,8 +1,8 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tempo_fitness/services/coach_chat_history_service.dart';
 import 'package:tempo_fitness/services/muscle_recovery_service.dart';
 import 'package:tempo_fitness/services/nutrition_store_service.dart';
 import 'package:tempo_fitness/services/tempo_coach_engine.dart';
@@ -10,6 +10,7 @@ import 'package:tempo_fitness/services/tempo_rust_db.dart';
 import 'package:tempo_fitness/theme/theme_provider.dart';
 import 'package:tempo_fitness/widgets/ask_tempo_sheet.dart';
 import 'package:tempo_fitness/widgets/liquid_glass_nav_bar.dart';
+import 'package:tempo_fitness/widgets/tempo_jigg_icon.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -123,19 +124,70 @@ void main() {
         );
         expect(fastingReply.headline.toLowerCase(), contains('fast'));
 
-        // Sleep, hydration, and weight/BMI queries all resolve cleanly
+        // Sleep, hydration, weight/BMI, Taglish, daily summary, and multi-turn context follow-ups
         expect(
           TempoCoachEngine.answerQuery('how is my sleep?', snapshot).headline,
           isNotEmpty,
         );
         expect(
-          TempoCoachEngine.answerQuery('check my water', snapshot).headline,
-          isNotEmpty,
+          TempoCoachEngine.answerQuery('check my tubig', snapshot).topicLabel,
+          'Hydration',
         );
         expect(
           TempoCoachEngine.answerQuery('check my bmi and weight', snapshot)
               .headline,
           isNotEmpty,
+        );
+        expect(
+          TempoCoachEngine.answerQuery('how am i doing today?', snapshot)
+              .intentId,
+          'daily_summary',
+        );
+
+        final ctx = CoachConversationContext();
+        final firstTrain = TempoCoachEngine.answerQuery(
+          'What should I train today?',
+          snapshot,
+          context: ctx,
+        );
+        final whyReply = TempoCoachEngine.answerQuery(
+          'why?',
+          snapshot,
+          context: ctx,
+        );
+        expect(whyReply.headline, contains('Why'));
+        expect(firstTrain.followUps, isNotEmpty);
+
+        // Chat history persistence round-trip
+        final session = CoachChatSession(
+          id: 'sess_test_1',
+          title: 'What should I train today?',
+          createdAt: now,
+          updatedAt: now,
+          messages: [
+            CoachChatMessage.user(
+              id: 'u1',
+              text: 'What should I train today?',
+              timestamp: now,
+            ),
+            CoachChatMessage.coach(
+              id: 'c1',
+              reply: firstTrain,
+              timestamp: now,
+            ),
+          ],
+        );
+        await CoachChatHistoryService.instance.saveSession(profile.id, session);
+        final loaded =
+            await CoachChatHistoryService.instance.loadSessions(profile.id);
+        expect(loaded.length, 1);
+        expect(loaded.first.title, 'What should I train today?');
+        expect(loaded.first.messages.length, 2);
+        await CoachChatHistoryService.instance
+            .deleteSession(profile.id, session.id);
+        expect(
+          await CoachChatHistoryService.instance.loadSessions(profile.id),
+          isEmpty,
         );
 
         await db.deleteProfile(profile.id);
@@ -189,7 +241,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Ask Tempo'), findsOneWidget);
-        expect(find.byIcon(CupertinoIcons.chat_bubble_text_fill), findsOneWidget);
+        expect(find.byType(TempoJiggIcon), findsWidgets);
+        expect(
+          find.byKey(const ValueKey('ask_tempo_history_btn')),
+          findsOneWidget,
+        );
         expect(find.text('Offline data-aware coach'), findsNothing);
         expect(find.text('Good afternoon, Kenji'), findsOneWidget);
 

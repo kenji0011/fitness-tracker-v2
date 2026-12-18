@@ -9,7 +9,7 @@ import '../services/active_profile_provider.dart';
 import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/tempo_morph_calendar.dart';
+import '../widgets/tempo_metric_date_selector.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_toast.dart';
 import '../widgets/tempo_wheel_picker.dart';
@@ -25,18 +25,6 @@ class _MetricMeta {
     required this.label,
     required this.icon,
     required this.color,
-  });
-}
-
-class _QuickPreset {
-  final String label;
-  final VoidCallback onTap;
-  final bool active;
-
-  const _QuickPreset({
-    required this.label,
-    required this.onTap,
-    this.active = false,
   });
 }
 
@@ -128,7 +116,6 @@ class _AddDataScreenState extends State<AddDataScreen> {
   static final List<String> _waterMlSteps =
       List.generate(80, (i) => '${(i + 1) * 50}'); // 50..4000 ml
 
-  final GlobalKey _datePillKey = GlobalKey();
   late final Map<String, GlobalKey> _metricChipKeys = {
     for (final m in _metrics) m.key: GlobalKey(),
   };
@@ -326,179 +313,6 @@ class _AddDataScreenState extends State<AddDataScreen> {
         return 'Current: ${profile.heightCm.round()} cm';
       default:
         return null;
-    }
-  }
-
-  String _formatFriendlyDate(DateTime dt) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final target = DateTime(dt.year, dt.month, dt.day);
-    final diff = today.difference(target).inDays;
-    if (diff == 0) return 'Today';
-    if (diff == 1) return 'Yesterday';
-    return DateFormat('MMM d, yyyy').format(target);
-  }
-
-  Future<void> _pickDate() async {
-    HapticFeedback.selectionClick();
-    final now = DateTime.now();
-    final picked = await showTempoMorphCalendar(
-      context: context,
-      anchorKey: _datePillKey,
-      initialDate: _selectedDate.isAfter(now) ? now : _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: now,
-      accentColor: _meta.color,
-      sourceBorderRadius: 20,
-    );
-    if (picked != null && mounted) {
-      setState(() => _selectedDate = picked);
-    }
-  }
-
-  void _nudgeWeight(double delta) {
-    HapticFeedback.selectionClick();
-    final minW = _weightUnit == 'lb' ? 44 : 20;
-    final maxW = _weightUnit == 'lb' ? 550 : 250;
-    final cur = (minW + _weightWholeIdx) + _weightDecIdx / 10.0;
-    final next = (cur + delta).clamp(minW.toDouble(), maxW.toDouble());
-    final tenthsTotal = (next * 10).round();
-    final whole = (tenthsTotal ~/ 10).clamp(minW, maxW);
-    final dec = (tenthsTotal % 10).clamp(0, 9);
-    setState(() {
-      _weightWholeIdx = whole - minW;
-      _weightDecIdx = dec;
-    });
-  }
-
-  void _nudgeWaist(double delta) {
-    HapticFeedback.selectionClick();
-    final cur = (40 + _waistWholeIdx) + _waistDecIdx / 10.0;
-    final next = (cur + delta).clamp(40.0, 200.0);
-    final tenthsTotal = (next * 10).round();
-    final whole = (tenthsTotal ~/ 10).clamp(40, 200);
-    final dec = (tenthsTotal % 10).clamp(0, 9);
-    setState(() {
-      _waistWholeIdx = whole - 40;
-      _waistDecIdx = dec;
-    });
-  }
-
-  List<_QuickPreset> _presetsForSelectedMetric() {
-    switch (_selectedMetric) {
-      case 'weight':
-        return [
-          _QuickPreset(label: '-1.0', onTap: () => _nudgeWeight(-1.0)),
-          _QuickPreset(label: '-0.5', onTap: () => _nudgeWeight(-0.5)),
-          _QuickPreset(label: '+0.5', onTap: () => _nudgeWeight(0.5)),
-          _QuickPreset(label: '+1.0', onTap: () => _nudgeWeight(1.0)),
-        ];
-      case 'sleep':
-        final totalMin = _sleepHrsIdx * 60 + _sleepMinsIdx;
-        return [
-          for (final p in const [
-            (label: '6h', h: 6, m: 0),
-            (label: '7h', h: 7, m: 0),
-            (label: '7.5h', h: 7, m: 30),
-            (label: '8h', h: 8, m: 0),
-            (label: '9h', h: 9, m: 0),
-          ])
-            _QuickPreset(
-              label: p.label,
-              active: totalMin == p.h * 60 + p.m,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _sleepHrsIdx = p.h;
-                  _sleepMinsIdx = p.m;
-                });
-              },
-            ),
-        ];
-      case 'steps':
-        final total = _stepsKIdx * 1000 + _stepsHIdx * 100;
-        return [
-          for (final p in const [
-            (label: '5k', k: 5, h: 0),
-            (label: '7.5k', k: 7, h: 5),
-            (label: '10k', k: 10, h: 0),
-            (label: '12k', k: 12, h: 0),
-          ])
-            _QuickPreset(
-              label: p.label,
-              active: total == p.k * 1000 + p.h * 100,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _stepsKIdx = p.k;
-                  _stepsHIdx = p.h;
-                });
-              },
-            ),
-        ];
-      case 'calories':
-        final kcal = (_calIdx + 1) * 25;
-        return [
-          for (final v in const [300, 500, 750, 1000])
-            _QuickPreset(
-              label: v == 1000 ? '1k' : '$v',
-              active: kcal == v,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _calIdx = (v ~/ 25) - 1);
-              },
-            ),
-        ];
-      case 'minutes':
-        final total = _actHrsIdx * 60 + _actMinsIdx;
-        return [
-          for (final mins in const [15, 30, 45, 60])
-            _QuickPreset(
-              label: '${mins}m',
-              active: total == mins,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _actHrsIdx = mins ~/ 60;
-                  _actMinsIdx = mins % 60;
-                });
-              },
-            ),
-        ];
-      case 'water':
-        final ml = (_waterIdx + 1) * 50;
-        return [
-          for (final v in const [250, 500, 750, 1000])
-            _QuickPreset(
-              label: v == 1000 ? '1 L' : '$v ml',
-              active: ml == v,
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() => _waterIdx = (v ~/ 50) - 1);
-              },
-            ),
-        ];
-      case 'waist':
-        return [
-          _QuickPreset(label: '-2.0', onTap: () => _nudgeWaist(-2.0)),
-          _QuickPreset(label: '-0.5', onTap: () => _nudgeWaist(-0.5)),
-          _QuickPreset(label: '+0.5', onTap: () => _nudgeWaist(0.5)),
-          _QuickPreset(label: '+2.0', onTap: () => _nudgeWaist(2.0)),
-        ];
-      case 'height':
-      default:
-        return [
-          for (final d in const [-2, -1, 1, 2])
-            _QuickPreset(
-              label: d > 0 ? '+$d cm' : '$d cm',
-              onTap: () {
-                HapticFeedback.selectionClick();
-                setState(() {
-                  _heightIdx = (_heightIdx + d).clamp(0, _heightCm.length - 1);
-                });
-              },
-            ),
-        ];
     }
   }
 
@@ -938,52 +752,6 @@ class _AddDataScreenState extends State<AddDataScreen> {
     );
   }
 
-  Widget _buildQuickPresetsRow(AppColors c, _MetricMeta meta) {
-    final presets = _presetsForSelectedMetric();
-    if (presets.isEmpty) return const SizedBox.shrink();
-
-    return Row(
-      children: [
-        for (int i = 0; i < presets.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: presets[i].onTap,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: presets[i].active ? meta.color : c.searchBg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: presets[i].active
-                        ? meta.color
-                        : c.divider.withValues(alpha: 0.8),
-                    width: 0.8,
-                  ),
-                ),
-                child: Text(
-                  presets[i].label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: presets[i].active ? Colors.white : c.textPrimary,
-                    fontSize: 12.6,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
@@ -1189,83 +957,18 @@ class _AddDataScreenState extends State<AddDataScreen> {
                           ),
                           child: _buildWheelForSelectedMetric(c),
                         ),
-
-                        const SizedBox(height: 14),
-
-                        // Solid Quick-Adjust Preset Chips
-                        _buildQuickPresetsRow(c, meta),
                       ],
                     ),
                   ),
 
                   const SizedBox(height: 12),
 
-                  // Solid Date Selector Card with Solid-Background Calendar Icon
-                  ValueListenableBuilder<Key?>(
-                    valueListenable: activeTempoCalendarAnchorKey,
-                    builder: (_, activeKey, child) {
-                      final hidden = identical(activeKey, _datePillKey);
-                      return Visibility(
-                        visible: !hidden,
-                        maintainSize: true,
-                        maintainAnimation: true,
-                        maintainState: true,
-                        child: child!,
-                      );
-                    },
-                    child: AppleCard(
-                      key: _datePillKey,
-                      borderRadius: 20,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      onTap: _pickDate,
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: meta.color,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.calendar_today_rounded,
-                              size: 16,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Date',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            _formatFriendlyDate(_selectedDate),
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            CupertinoIcons.chevron_right,
-                            size: 14,
-                            color: c.textTertiary,
-                          ),
-                        ],
-                      ),
-                    ),
+                  // Unified Slider-Free Date Selector Card
+                  TempoMetricDateSelector(
+                    selectedDate: _selectedDate,
+                    accentColor: meta.color,
+                    useCardSurface: true,
+                    onDateChanged: (d) => setState(() => _selectedDate = d),
                   ),
                 ],
               ),

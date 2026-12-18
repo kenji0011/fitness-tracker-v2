@@ -54,6 +54,7 @@ class LocalBackupService {
       db.getSetting('water_goal_ml_$pid'),
       db.getSetting('summary_features_$pid'),
       db.getSetting('custom_workouts_v1_$pid'),
+      db.getSetting('coach_chat_history_v1_$pid'),
     ]);
 
     final weightPts = results[0] as List<BodyMetricPoint>;
@@ -83,6 +84,7 @@ class LocalBackupService {
         'water_goal_ml': results[9],
         'summary_features': results[10],
         'custom_workouts_v1': results[11],
+        'coach_chat_history_v1': results[12],
       },
       'bodyMetrics': {
         'weight': weightPts
@@ -220,6 +222,10 @@ class LocalBackupService {
       await restoreKey('water_goal_ml', 'water_goal_ml_$profileId');
       await restoreKey('summary_features', 'summary_features_$profileId');
       await restoreKey('custom_workouts_v1', 'custom_workouts_v1_$profileId');
+      await restoreKey(
+        'coach_chat_history_v1',
+        'coach_chat_history_v1_$profileId',
+      );
     }
 
     final bodyMetrics = decoded['bodyMetrics'];

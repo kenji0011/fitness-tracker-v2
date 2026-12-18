@@ -22,16 +22,24 @@ import 'widgets/tempo_startup_splash.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Keep decoded thumbnails and avatars warm while keeping peak RAM lightweight.
-  PaintingBinding.instance.imageCache
-    ..maximumSize = 140
-    ..maximumSizeBytes = 64 << 20;
-
   final activeProfileProvider = ActiveProfileProvider();
   final themeProvider = ThemeProvider(autoLoad: false);
   // Detect chipset performance tier first (< 2ms native call) so first-run
-  // Appearance defaults calibrate automatically to Flagship / Balanced / Lite.
+  // Appearance defaults and image cache budgets calibrate automatically to
+  // Flagship / Balanced / Lite Android hardware.
   await DevicePerformanceService.instance.initialize();
+  final tier = DevicePerformanceService.instance.tier;
+  PaintingBinding.instance.imageCache
+    ..maximumSize = switch (tier) {
+      DevicePerformanceTier.flagship => 180,
+      DevicePerformanceTier.balanced => 130,
+      DevicePerformanceTier.lite => 90,
+    }
+    ..maximumSizeBytes = switch (tier) {
+      DevicePerformanceTier.flagship => 80 << 20,
+      DevicePerformanceTier.balanced => 56 << 20,
+      DevicePerformanceTier.lite => 36 << 20,
+    };
   await Future.wait([
     activeProfileProvider.initialize(),
     themeProvider.initialize(),

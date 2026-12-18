@@ -12,6 +12,9 @@ class OfflineFoodItem {
   final bool isPhilippineStaple;
   final List<String> keywords;
 
+  /// Bundled offline WebP thumbnail asset (`160×160`) for fast 120Hz rendering.
+  String get imageAsset => 'assets/foods/$id.webp';
+
   const OfflineFoodItem({
     required this.id,
     required this.name,
@@ -598,6 +601,23 @@ abstract final class OfflineFoodCatalog {
       keywords: ['snack', 'high protein', 'post workout'],
     ),
   ];
+
+  /// Finds the closest catalog item matching a logged meal [name] so
+  /// logged meal cards can display matching food imagery automatically.
+  static OfflineFoodItem? matchByName(String name) {
+    final normalized = name.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    for (final item in items) {
+      if (item.name.toLowerCase() == normalized) return item;
+    }
+    for (final item in items) {
+      final itemLower = item.name.toLowerCase();
+      if (normalized.contains(itemLower) || itemLower.contains(normalized)) {
+        return item;
+      }
+    }
+    return null;
+  }
 
   static List<OfflineFoodItem> search({
     String query = '',

@@ -641,16 +641,16 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
               ),
             ],
           ),
-          const SizedBox(height: 12),
-
-          // Readiness distribution micro-bar (Ready / Recovering / Fatigued)
-          _ReadinessDistributionBar(
-            readyCount: readyCount,
-            recoveringCount: recoveringCount,
-            fatiguedCount: fatiguedCount,
-            readyColor: _readyColor(c),
-            recoveringColor: _recoveringColor(c),
-            fatiguedColor: _fatiguedColor(c),
+          const SizedBox(height: 10),
+          // Readiness summary caption (Ready / Recovering / Fatigued)
+          Text(
+            '$readyCount Ready  ·  $recoveringCount Recovering  ·  $fatiguedCount Fatigued',
+            style: TextStyle(
+              color: c.textTertiary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
           const SizedBox(height: 12),
 
@@ -852,16 +852,6 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
                 ],
               ),
             ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: (selectedStatus.recoveryPercent / 100.0).clamp(0.0, 1.0),
-              minHeight: 3.5,
-              backgroundColor: c.divider,
-              valueColor: AlwaysStoppedAnimation<Color>(selectedAccent),
-            ),
           ),
 
           const SizedBox(height: 14),
@@ -1085,72 +1075,6 @@ class _NanoBananaTurntable extends StatelessWidget {
               ),
         ],
       ),
-    );
-  }
-}
-
-class _ReadinessDistributionBar extends StatelessWidget {
-  final int readyCount;
-  final int recoveringCount;
-  final int fatiguedCount;
-  final Color readyColor;
-  final Color recoveringColor;
-  final Color fatiguedColor;
-
-  const _ReadinessDistributionBar({
-    required this.readyCount,
-    required this.recoveringCount,
-    required this.fatiguedCount,
-    required this.readyColor,
-    required this.recoveringColor,
-    required this.fatiguedColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Column(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: SizedBox(
-            height: 5,
-            child: Row(
-              children: [
-                if (readyCount > 0)
-                  Expanded(
-                    flex: readyCount,
-                    child: Container(color: readyColor),
-                  ),
-                if (readyCount > 0 && (recoveringCount > 0 || fatiguedCount > 0))
-                  const SizedBox(width: 2),
-                if (recoveringCount > 0)
-                  Expanded(
-                    flex: recoveringCount,
-                    child: Container(color: recoveringColor),
-                  ),
-                if (recoveringCount > 0 && fatiguedCount > 0)
-                  const SizedBox(width: 2),
-                if (fatiguedCount > 0)
-                  Expanded(
-                    flex: fatiguedCount,
-                    child: Container(color: fatiguedColor),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '$readyCount Ready  ·  $recoveringCount Recovering  ·  $fatiguedCount Fatigued',
-          style: TextStyle(
-            color: c.textTertiary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
     );
   }
 }
