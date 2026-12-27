@@ -15,12 +15,14 @@ import '../services/tempo_rust_db.dart';
 import '../services/weight_unit_helper.dart';
 import '../services/workout_history_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/anatomy_3d_viewer.dart';
 import '../widgets/bitchord_segmented_slider.dart';
 import '../widgets/liquid_glass_surface.dart';
 import '../widgets/muscle_recovery_body_map.dart';
 import '../widgets/streak_heatmap_card.dart';
 import '../widgets/strength_analytics_cards.dart';
 import '../widgets/tempo_jigg_icon.dart';
+import '../widgets/tempo_minimal_primitives.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_spotlight_tour.dart';
@@ -100,6 +102,8 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
       vsync: this,
       duration: const Duration(milliseconds: 640),
     );
+    // Pre-warm compact 3D anatomy mesh so switching to Recovery renders on Frame 0
+    TempoAnatomyMeshData.load();
     _load();
   }
 
@@ -280,7 +284,8 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final topPad = MediaQuery.paddingOf(context).top;
-    final bottomPad = widget.embedded ? 120.0 : 36.0;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    final bottomPad = widget.embedded ? safeBottom + 112.0 : safeBottom + 32.0;
 
     return Scaffold(
       backgroundColor: c.scaffold,
@@ -354,7 +359,6 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
                         key: _segmentHintKey,
                         child: BitChordSegmentedSlider(
                           height: 44,
-                          showTrackBorder: true,
                           selectedIndex: _selectedTab,
                           labels: const ['Overview', 'Recovery', 'PRs'],
                           onChanged: (idx) {
@@ -434,8 +438,6 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
           StreakHeatmapCard(
             dailyHistory: _dailyHistory,
             workoutDayKeys: _workoutDayKeys,
-            currentStreak: _currentStreak,
-            longestStreak: _longestStreak,
           ),
         ),
       ],
@@ -452,13 +454,6 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
   }
 
   Widget _buildPrsTab(AppColors c) {
-    final maxWeight = _records.isEmpty
-        ? 1.0
-        : _records
-            .map((r) => r.weightUsed)
-            .reduce((a, b) => a > b ? a : b)
-            .clamp(1.0, double.infinity);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -489,7 +484,7 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
         const SizedBox(height: 14),
         if (_records.isEmpty)
           const _EmptyProgressCard(
-            icon: CupertinoIcons.chart_bar,
+            icon: Icons.bar_chart_rounded,
             title: 'No PRs yet',
             subtitle: 'Log weighted sets in Workout to track personal records.',
           )
@@ -507,7 +502,6 @@ class _ProgressTrackingScreenState extends State<ProgressTrackingScreen>
               padding: const EdgeInsets.only(bottom: 10),
               child: _ExpandableExerciseCard(
                 record: r,
-                maxWeight: maxWeight,
                 weightUnit: _weightUnit,
                 isTopPr: isTopPr,
                 isExpanded: isExpanded,
@@ -668,14 +662,12 @@ class _MomentumHeroCard extends StatelessWidget {
                           : (c.isDark
                               ? Colors.white.withValues(alpha: 0.055)
                               : Colors.black.withValues(alpha: 0.04)),
-                      border: Border.all(
-                        color: done
-                            ? c.textPrimary
-                            : (isToday
-                                ? c.textPrimary.withValues(alpha: 0.72)
-                                : Colors.transparent),
-                        width: 1.4,
-                      ),
+                      border: !done && isToday
+                          ? Border.all(
+                              color: c.textPrimary.withValues(alpha: 0.65),
+                              width: 1.2,
+                            )
+                          : null,
                     ),
                     child: Center(
                       child: done
@@ -792,12 +784,8 @@ class _AnimatedFilterChipState extends State<_AnimatedFilterChip> {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
           decoration: BoxDecoration(
-            color: widget.selected ? c.accent : c.card,
+            color: widget.selected ? c.accent : c.searchBg,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: widget.selected ? c.accent : c.cardBorder,
-              width: 0.8,
-            ),
           ),
           child: Text(
             widget.label,
@@ -815,7 +803,6 @@ class _AnimatedFilterChipState extends State<_AnimatedFilterChip> {
 
 class _ExpandableExerciseCard extends StatelessWidget {
   final ExerciseRecord record;
-  final double maxWeight;
   final String weightUnit;
   final bool isTopPr;
   final bool isExpanded;
@@ -823,7 +810,6 @@ class _ExpandableExerciseCard extends StatelessWidget {
 
   const _ExpandableExerciseCard({
     required this.record,
-    required this.maxWeight,
     required this.weightUnit,
     required this.isTopPr,
     required this.isExpanded,
@@ -833,9 +819,6 @@ class _ExpandableExerciseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final ratio = record.weightUsed > 0
-        ? (record.weightUsed / maxWeight).clamp(0.14, 1.0)
-        : 0.35;
     final estVolumeKg =
         record.weightUsed * record.setsPerformed * record.repsPerformed;
     final estVolumeDisplay =
@@ -845,7 +828,7 @@ class _ExpandableExerciseCard extends StatelessWidget {
 
     return AppleCard(
       borderRadius: 22,
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       onTap: onTap,
       child: AnimatedSize(
         duration: const Duration(milliseconds: 240),
@@ -856,24 +839,6 @@ class _ExpandableExerciseCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isTopPr
-                        ? c.accent.withValues(alpha: c.isDark ? 0.24 : 0.14)
-                        : (c.isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.05)),
-                  ),
-                  child: Icon(
-                    isTopPr ? CupertinoIcons.rosette : CupertinoIcons.bolt_fill,
-                    color: isTopPr ? c.accent : c.textSecondary,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -894,208 +859,81 @@ class _ExpandableExerciseCard extends StatelessWidget {
                             ),
                           ),
                           if (isTopPr) ...[
-                            const SizedBox(width: 7),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.accent.withValues(
-                                  alpha: c.isDark ? 0.24 : 0.14,
-                                ),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                'TOP PR',
-                                style: TextStyle(
-                                  color: c.accent,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                            ),
+                            const SizedBox(width: 8),
+                            const TempoInvertedPill(label: 'TOP PR'),
                           ],
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Text(
-                            focusText,
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 1.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: c.isDark
-                                  ? Colors.white.withValues(alpha: 0.07)
-                                  : Colors.black.withValues(alpha: 0.045),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              '${record.setsPerformed} × ${record.repsPerformed} reps',
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                      Text(
+                        '$focusText · ${record.setsPerformed}×${record.repsPerformed}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      record.weightUsed > 0
-                          ? WeightUnitHelper.format(
-                              record.weightUsed,
-                              weightUnit,
-                            )
-                          : 'Bodyweight',
-                      style: TextStyle(
-                        color: isTopPr ? c.accent : c.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    AnimatedRotation(
-                      turns: isExpanded ? 0.5 : 0.0,
-                      duration: const Duration(milliseconds: 220),
-                      child: Icon(
-                        CupertinoIcons.chevron_down,
-                        size: 13,
-                        color: c.textTertiary,
-                      ),
-                    ),
-                  ],
+                const SizedBox(width: 12),
+                Text(
+                  record.weightUsed > 0
+                      ? WeightUnitHelper.format(
+                          record.weightUsed,
+                          weightUnit,
+                        )
+                      : 'Bodyweight',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: isExpanded ? 0.5 : 0.0,
+                  duration: const Duration(milliseconds: 220),
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: c.textTertiary,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 11),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(99),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: ratio),
-                duration: const Duration(milliseconds: 520),
-                curve: Curves.easeOutCubic,
-                builder: (_, v, __) => LinearProgressIndicator(
-                  value: v,
-                  minHeight: 4.5,
-                  backgroundColor: c.divider,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    isTopPr ? c.accent : c.accent.withValues(alpha: 0.65),
-                  ),
-                ),
-              ),
-            ),
             if (isExpanded) ...[
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _RecessedStatTile(
-                      label: 'Date',
-                      value: record.timestamp != null
-                          ? DateFormat('MMM d')
-                              .format(record.timestamp!.toLocal())
-                          : 'Recent',
-                      c: c,
-                    ),
+              TempoHairlineStatGrid(
+                showBottomHairline: false,
+                cellPadding: const EdgeInsets.fromLTRB(6, 10, 6, 2),
+                cells: [
+                  TempoStatCell(
+                    label: 'DATE',
+                    value: record.timestamp != null
+                        ? DateFormat('MMM d')
+                            .format(record.timestamp!.toLocal())
+                        : 'Recent',
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _RecessedStatTile(
-                      label: 'Volume',
-                      value: estVolumeKg > 0
-                          ? '${estVolumeDisplay.toStringAsFixed(0)} $weightUnit'
-                          : '${record.setsPerformed * record.repsPerformed} reps',
-                      c: c,
-                    ),
+                  TempoStatCell(
+                    label: 'VOLUME',
+                    value: estVolumeKg > 0
+                        ? '${estVolumeDisplay.toStringAsFixed(0)} $weightUnit'
+                        : '${record.setsPerformed * record.repsPerformed} reps',
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _RecessedStatTile(
-                      label: 'Level',
-                      value:
-                          record.level.isNotEmpty ? record.level : 'Standard',
-                      c: c,
-                    ),
+                  TempoStatCell(
+                    label: 'LEVEL',
+                    value: record.level.isNotEmpty ? record.level : 'Standard',
                   ),
                 ],
               ),
             ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _RecessedStatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final AppColors c;
-
-  const _RecessedStatTile({
-    required this.label,
-    required this.value,
-    required this.c,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: c.isDark
-            ? Colors.white.withValues(alpha: 0.055)
-            : Colors.black.withValues(alpha: 0.035),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: c.textTertiary,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: c.textPrimary,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1115,44 +953,32 @@ class _EmptyProgressCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return AppleCard(
-      borderRadius: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 28),
-      child: SizedBox(
-        width: double.infinity,
-        child: Column(
-          children: [
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: c.accent.withValues(alpha: c.isDark ? 0.18 : 0.11),
-              ),
-              child: Icon(icon, color: c.accent, size: 24),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
+      child: Column(
+        children: [
+          Icon(icon, color: c.textTertiary, size: 28),
+          const SizedBox(height: 12),
+          Text(
+            title,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
             ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 13.5,
+              height: 1.45,
             ),
-            const SizedBox(height: 6),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 13,
-                height: 1.45,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

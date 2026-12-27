@@ -98,33 +98,15 @@ class TrendShiftComparisonChart extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 3),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: c.isDark
-                              ? Colors.white.withValues(alpha: 0.34)
-                              : const Color(0xFFB5BAC6),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          baselineCaption,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textTertiary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    baselineCaption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textTertiary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
@@ -134,65 +116,59 @@ class TrendShiftComparisonChart extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          recentValueText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: accentColor,
-                            fontSize: 21,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                  Builder(
+                    builder: (_) {
+                      final textAccent = (!c.isDark &&
+                              accentColor.computeLuminance() > 0.30)
+                          ? Color.lerp(accentColor, Colors.black, 0.38)!
+                          : accentColor;
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              recentValueText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: textAccent,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.5,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      if (unit.isNotEmpty) ...[
-                        const SizedBox(width: 4),
-                        Text(
-                          unit,
-                          style: TextStyle(
-                            color: accentColor.withValues(alpha: 0.85),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ],
+                          if (unit.isNotEmpty) ...[
+                            const SizedBox(width: 4),
+                            Text(
+                              unit,
+                              style: TextStyle(
+                                color: textAccent.withValues(alpha: 0.90),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 3),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: accentColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          recentCaption,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textTertiary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    recentCaption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      color: c.textTertiary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
@@ -201,86 +177,77 @@ class TrendShiftComparisonChart extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
-        // Soft recessed chart well
-        Container(
-          padding: const EdgeInsets.fromLTRB(12, 12, 10, 10),
-          decoration: BoxDecoration(
-            color: c.searchBg.withValues(alpha: c.isDark ? 0.56 : 0.62),
-            borderRadius: BorderRadius.circular(16),
+        // Direct-on-canvas trend chart (zero box-in-box)
+        RepaintBoundary(
+          child: SizedBox(
+            height: height,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _TrendShiftPainter(
+                accentColor: accentColor,
+                mutedBarColor: c.isDark
+                    ? Colors.white.withValues(alpha: 0.28)
+                    : const Color(0xFFBFC5D2),
+                gridColor: c.isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.black.withValues(alpha: 0.07),
+                labelColor: c.textTertiary,
+                dotCoreColor: c.card,
+                chartKind: chartKind,
+                baselineValues:
+                    baselinePoints.map((p) => p.value).toList(),
+                recentValues: recentPoints.map((p) => p.value).toList(),
+                baselineAverage: baselineAverage,
+                recentAverage: recentAverage,
+                autoScaleMin: autoScaleMin,
+              ),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              RepaintBoundary(
-                child: SizedBox(
-                  height: height,
-                  width: double.infinity,
-                  child: CustomPaint(
-                    painter: _TrendShiftPainter(
-                      accentColor: accentColor,
-                      mutedBarColor: c.isDark
-                          ? Colors.white.withValues(alpha: 0.28)
-                          : const Color(0xFFBFC5D2),
-                      gridColor: c.isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.black.withValues(alpha: 0.07),
-                      labelColor: c.textTertiary,
-                      dotCoreColor: c.card,
-                      chartKind: chartKind,
-                      baselineValues:
-                          baselinePoints.map((p) => p.value).toList(),
-                      recentValues: recentPoints.map((p) => p.value).toList(),
-                      baselineAverage: baselineAverage,
-                      recentAverage: recentAverage,
-                      autoScaleMin: autoScaleMin,
-                    ),
+        ),
+        if (startLabel.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 32),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  startLabel,
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              if (startLabel.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.only(right: 32),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        startLabel,
-                        style: TextStyle(
-                          color: c.textTertiary,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (splitLabel.isNotEmpty &&
-                          splitLabel != startLabel &&
-                          splitLabel != endLabel)
-                        Text(
-                          splitLabel,
-                          style: TextStyle(
-                            color: accentColor.withValues(alpha: 0.85),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      Text(
-                        endLabel,
-                        style: TextStyle(
-                          color: c.textTertiary,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+                if (splitLabel.isNotEmpty &&
+                    splitLabel != startLabel &&
+                    splitLabel != endLabel)
+                  Text(
+                    splitLabel,
+                    style: TextStyle(
+                      color: (!c.isDark &&
+                              accentColor.computeLuminance() > 0.30)
+                          ? Color.lerp(accentColor, Colors.black, 0.38)!
+                          : accentColor.withValues(alpha: 0.90),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                Text(
+                  endLabel,
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
-            ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -562,63 +529,56 @@ class HighlightBaselineBarChart extends StatelessWidget {
     final lastLabel =
         points.isNotEmpty ? DateFormat('MMM d').format(points.last.date) : '';
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 10, 10),
-      decoration: BoxDecoration(
-        color: c.searchBg.withValues(alpha: c.isDark ? 0.56 : 0.62),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          RepaintBoundary(
-            child: SizedBox(
-              height: height,
-              width: double.infinity,
-              child: CustomPaint(
-                painter: _HighlightBarPainter(
-                  accentColor: accentColor,
-                  gridColor: c.isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.black.withValues(alpha: 0.07),
-                  labelColor: c.textTertiary,
-                  values: points.map((p) => p.value).toList(),
-                  averageValue: averageValue,
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RepaintBoundary(
+          child: SizedBox(
+            height: height,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _HighlightBarPainter(
+                accentColor: accentColor,
+                gridColor: c.isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.black.withValues(alpha: 0.07),
+                labelColor: c.textTertiary,
+                values: points.map((p) => p.value).toList(),
+                averageValue: averageValue,
               ),
             ),
           ),
-          if (firstLabel.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 28),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    firstLabel,
-                    style: TextStyle(
-                      color: c.textTertiary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+        ),
+        if (firstLabel.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 28),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  firstLabel,
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  Text(
-                    lastLabel,
-                    style: TextStyle(
-                      color: c.textTertiary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                ),
+                Text(
+                  lastLabel,
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }
@@ -784,64 +744,57 @@ class HighlightBaselineLineChart extends StatelessWidget {
     final lastLabel =
         points.isNotEmpty ? DateFormat('MMM d').format(points.last.date) : '';
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 10, 10),
-      decoration: BoxDecoration(
-        color: c.searchBg.withValues(alpha: c.isDark ? 0.56 : 0.62),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          RepaintBoundary(
-            child: SizedBox(
-              height: height,
-              width: double.infinity,
-              child: CustomPaint(
-                painter: _HighlightLinePainter(
-                  accentColor: accentColor,
-                  gridColor: c.isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.black.withValues(alpha: 0.07),
-                  dotCoreColor: c.card,
-                  values: points.map((p) => p.value).toList(),
-                  averageValue: averageValue,
-                  autoScaleMin: autoScaleMin,
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RepaintBoundary(
+          child: SizedBox(
+            height: height,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: _HighlightLinePainter(
+                accentColor: accentColor,
+                gridColor: c.isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.black.withValues(alpha: 0.07),
+                dotCoreColor: c.card,
+                values: points.map((p) => p.value).toList(),
+                averageValue: averageValue,
+                autoScaleMin: autoScaleMin,
               ),
             ),
           ),
-          if (firstLabel.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 28),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    firstLabel,
-                    style: TextStyle(
-                      color: c.textTertiary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+        ),
+        if (firstLabel.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 28),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  firstLabel,
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  Text(
-                    lastLabel,
-                    style: TextStyle(
-                      color: c.textTertiary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                ),
+                Text(
+                  lastLabel,
+                  style: TextStyle(
+                    color: c.textTertiary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/appearance_service.dart';
 import '../theme/app_colors.dart';
 import 'ios_stretch_sheet.dart';
 
@@ -106,24 +107,21 @@ class _ApplePinPadSheetState extends State<_ApplePinPadSheet>
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final bottomPad = MediaQuery.of(context).padding.bottom;
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
+    final allowBlur = TempoAppearanceService.instance.value.allowDynamicBlur;
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        child: Container(
-          padding: EdgeInsets.fromLTRB(24, 14, 24, bottomPad + 24),
-          decoration: BoxDecoration(
-            color: c.isDark
+    final sheetBody = Container(
+      padding: EdgeInsets.fromLTRB(24, 14, 24, bottomPad + 24),
+      decoration: BoxDecoration(
+        color: !allowBlur
+            ? c.card
+            : (c.isDark
                 ? const Color(0xFF1C1C1E).withValues(alpha: 0.90)
-                : Colors.white.withValues(alpha: 0.92),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-            border: Border(top: BorderSide(color: c.glassBorder, width: 1)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
+                : Colors.white.withValues(alpha: 0.92)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+        border: Border(top: BorderSide(color: c.glassBorder, width: 1)),
+      ),
+      child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -251,9 +249,20 @@ class _ApplePinPadSheetState extends State<_ApplePinPadSheet>
                 ),
               ],
             ),
-          ),
-        ),
-      ),
+          );
+
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      child: allowBlur
+          ? BackdropFilter(
+              filter: ImageFilter.blur(
+                sigmaX: 24,
+                sigmaY: 24,
+                tileMode: TileMode.clamp,
+              ),
+              child: sheetBody,
+            )
+          : sheetBody,
     );
   }
 

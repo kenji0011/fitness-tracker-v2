@@ -10,6 +10,7 @@ import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
 import '../widgets/health_trend_charts.dart';
 import '../widgets/liquid_glass_surface.dart';
+import '../widgets/tempo_minimal_primitives.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import 'metric_detail_screen.dart';
@@ -165,7 +166,7 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Log steps, workouts, sleep, water, or weight to unlock offline trend analysis.',
+                  'Log health data to see trends.',
                   style: TextStyle(
                     color: c.textSecondary,
                     fontSize: 14,
@@ -291,11 +292,10 @@ class _HealthSummaryScreenState extends State<HealthSummaryScreen> {
           ],
         ],
 
-        // 4. Honest offline footer note
         Padding(
           padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
           child: Text(
-            'Today\'s incomplete data is excluded from trend analysis. Insights are computed offline from your local Tempo logs.',
+            'Excludes today · Computed on-device',
             style: TextStyle(
               color: c.textTertiary,
               fontSize: 12,
@@ -328,22 +328,6 @@ class _OverviewSummaryCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF4F7CFF).withValues(
-                      alpha: c.isDark ? 0.22 : 0.14,
-                    ),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    CupertinoIcons.chart_bar_alt_fill,
-                    color: Color(0xFF4F7CFF),
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Building trends',
@@ -357,37 +341,27 @@ class _OverviewSummaryCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.searchBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$days/4 days',
-                    style: TextStyle(
-                      color: c.textSecondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                Text(
+                  '$days/4 days',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
-              'Log at least 4 days of activity, sleep, water, or weight to start detecting trend shifts. Full monthly comparisons unlock at 14 days.',
+              'Log 4 days to start trend comparisons.',
               style: TextStyle(
                 color: c.textSecondary,
                 fontSize: 13.5,
                 height: 1.45,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               'Updated $updatedStr',
               style: TextStyle(
@@ -402,6 +376,10 @@ class _OverviewSummaryCard extends StatelessWidget {
     }
 
     final changeWord = report.totalChanges == 1 ? 'change' : 'changes';
+    final attentionInk =
+        c.isDark ? const Color(0xFFFF7A30) : const Color(0xFFC2410C);
+    final positiveInk =
+        c.isDark ? const Color(0xFF34C759) : const Color(0xFF15803D);
     return AppleCard(
       borderRadius: 24,
       padding: const EdgeInsets.all(20),
@@ -415,7 +393,7 @@ class _OverviewSummaryCard extends StatelessWidget {
               Text(
                 '${report.totalChanges}',
                 style: TextStyle(
-                  color: const Color(0xFF5B6CF9),
+                  color: c.textPrimary,
                   fontSize: 34,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -1.0,
@@ -450,10 +428,10 @@ class _OverviewSummaryCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           if (report.totalChanges == 0)
             Text(
-              'All tracked metrics stayed steady over your recent baseline (${report.trackedDaysCount} days recorded).',
+              'Steady across ${report.trackedDaysCount} logged days.',
               style: TextStyle(
                 color: c.textSecondary,
                 fontSize: 13.5,
@@ -461,76 +439,25 @@ class _OverviewSummaryCard extends StatelessWidget {
               ),
             )
           else
-            Row(
-              children: [
-                Expanded(
-                  child: _OverviewCountPill(
-                    count: report.attentionCount,
-                    label: report.attentionCount == 1
-                        ? 'item needs attention'
-                        : 'items need attention',
-                    color: const Color(0xFFFF7A30),
-                  ),
+            TempoHairlineStatGrid(
+              showTopHairline: true,
+              showBottomHairline: false,
+              cells: [
+                TempoStatCell(
+                  label: 'Needs review',
+                  value: '${report.attentionCount}',
+                  valueColor: report.attentionCount > 0
+                      ? attentionInk
+                      : c.textTertiary,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _OverviewCountPill(
-                    count: report.positiveCount,
-                    label: report.positiveCount == 1
-                        ? 'item is good'
-                        : 'items are good',
-                    color: const Color(0xFF34C759),
-                  ),
+                TempoStatCell(
+                  label: 'Looking good',
+                  value: '${report.positiveCount}',
+                  valueColor:
+                      report.positiveCount > 0 ? positiveInk : c.textTertiary,
                 ),
               ],
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OverviewCountPill extends StatelessWidget {
-  final int count;
-  final String label;
-  final Color color;
-
-  const _OverviewCountPill({
-    required this.count,
-    required this.label,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: c.isDark ? 0.14 : 0.09),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '$count $label',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -549,6 +476,9 @@ class _ChangeTrendCard extends StatelessWidget {
     final isAttention = change.status == TrendStatus.attention;
     final badgeColor =
         isAttention ? const Color(0xFFFF7A30) : const Color(0xFF34C759);
+    final badgeTextColor = c.isDark
+        ? badgeColor
+        : (isAttention ? const Color(0xFFC2410C) : const Color(0xFF15803D));
     final unit = change.unit;
     final weightUnit = unit == 'lb' ? 'lb' : 'kg';
 
@@ -570,7 +500,9 @@ class _ChangeTrendCard extends StatelessWidget {
                 ),
                 child: Icon(
                   change.metric.icon,
-                  color: Colors.white,
+                  color: change.metric.accentColor.computeLuminance() > 0.34
+                      ? const Color(0xFF141416)
+                      : Colors.white,
                   size: 16,
                 ),
               ),
@@ -599,7 +531,7 @@ class _ChangeTrendCard extends StatelessWidget {
                 child: Text(
                   change.badgeText,
                   style: TextStyle(
-                    color: badgeColor,
+                    color: badgeTextColor,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -689,7 +621,9 @@ class _HighlightMetricCard extends StatelessWidget {
                 ),
                 child: Icon(
                   item.metric.icon,
-                  color: Colors.white,
+                  color: item.metric.accentColor.computeLuminance() > 0.34
+                      ? const Color(0xFF141416)
+                      : Colors.white,
                   size: 16,
                 ),
               ),
@@ -839,21 +773,29 @@ class MetricTrendDetailScreen extends StatelessWidget {
   }
 
   Widget _statusChip(AppColors c, TrendStatus status) {
-    final (label, color) = switch (status) {
-      TrendStatus.attention => ('Pay attention', const Color(0xFFFF7A30)),
-      TrendStatus.positive => ('Not bad', const Color(0xFF34C759)),
-      TrendStatus.neutral => ('Steady', c.textSecondary),
+    final (label, bg, ink) = switch (status) {
+      TrendStatus.attention => (
+          'Pay attention',
+          const Color(0xFFFF7A30),
+          c.isDark ? const Color(0xFFFF7A30) : const Color(0xFFC2410C),
+        ),
+      TrendStatus.positive => (
+          'Not bad',
+          const Color(0xFF34C759),
+          c.isDark ? const Color(0xFF34C759) : const Color(0xFF15803D),
+        ),
+      TrendStatus.neutral => ('Steady', c.textSecondary, c.textSecondary),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: c.isDark ? 0.2 : 0.13),
+        color: bg.withValues(alpha: c.isDark ? 0.2 : 0.13),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: color,
+          color: ink,
           fontSize: 11.5,
           fontWeight: FontWeight.w700,
         ),
@@ -1090,18 +1032,10 @@ class MetricTrendDetailScreen extends StatelessWidget {
                     onTap: () => _openMetricScreen(context),
                     child: Row(
                       children: [
-                        Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: metric.accentColor,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            metric.icon,
-                            color: Colors.white,
-                            size: 16,
-                          ),
+                        Icon(
+                          metric.icon,
+                          color: c.iconSecondary,
+                          size: 20,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -1115,57 +1049,24 @@ class MetricTrendDetailScreen extends StatelessWidget {
                           ),
                         ),
                         Icon(
-                          CupertinoIcons.chevron_right,
-                          size: 16,
+                          Icons.chevron_right_rounded,
+                          size: 20,
                           color: c.textTertiary,
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 14),
 
-                  // 3-point Note footer (matching Mi Fitness reference)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Note:',
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '1. Data for the current day is incomplete and therefore excluded from the trend analysis.',
-                          style: TextStyle(
-                            color: c.textTertiary,
-                            fontSize: 12.5,
-                            height: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '2. Full monthly and six-month change detection requires at least 14 days of history. Profiles with 4–13 logged days display early rolling comparisons with exact window labels.',
-                          style: TextStyle(
-                            color: c.textTertiary,
-                            fontSize: 12.5,
-                            height: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '3. All trend calculations run locally on your device for personal fitness reference only and do not constitute medical advice.',
-                          style: TextStyle(
-                            color: c.textTertiary,
-                            fontSize: 12.5,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Excludes today. Monthly comparisons require 14+ logged days. For personal fitness reference only.',
+                      style: TextStyle(
+                        color: c.textTertiary,
+                        fontSize: 12,
+                        height: 1.45,
+                      ),
                     ),
                   ),
                 ],

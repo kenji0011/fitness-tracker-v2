@@ -204,7 +204,13 @@ class _ReorderableSummaryGridState extends State<ReorderableSummaryGrid>
           builder: (context, constraints) {
             final maxW = constraints.maxWidth;
             final tileW = (maxW - widget.spacing) / 2;
-            final tileH = tileW / widget.childAspectRatio;
+            final textScale =
+                MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5);
+            final baseTileH = tileW / widget.childAspectRatio;
+            // Guarantee vertical room for KPI + sparkline/macro bars across
+            // narrow (360dp) screens and 1.3x+ accessibility text scaling.
+            final minTileH = 186.0 + (textScale - 1.0) * 145.0;
+            final tileH = baseTileH > minTileH ? baseTileH : minTileH;
             final rows = (_order.length + 1) ~/ 2;
             final totalH = rows * tileH + (rows - 1) * widget.spacing;
 
@@ -338,6 +344,8 @@ class _ReorderableSummaryGridState extends State<ReorderableSummaryGrid>
                       rimAlpha: t,
                       shadowAlpha: t,
                       material: t,
+                      toneGrade: 0.60,
+                      continuousCorners: true,
                     );
                   },
                 ),

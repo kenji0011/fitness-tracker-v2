@@ -633,27 +633,24 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             _ShareActionButton(
-              icon: CupertinoIcons.arrow_down_to_line,
-              color: const Color(0xFF3B82F6),
+              icon: Icons.download_rounded,
               label: 'Save',
               busy: _exporting,
               onTap: _saveImageToGallery,
             ),
             _ShareActionButton(
-              icon: CupertinoIcons.bookmark_fill,
-              color: const Color(0xFF6366F1),
+              icon: Icons.bookmark_outline_rounded,
               label: 'Template',
               onTap: _openSaveTemplateSheet,
             ),
             _ShareActionButton(
-              icon: CupertinoIcons.slider_horizontal_3,
-              color: c.accent,
+              icon: Icons.tune_rounded,
               label: 'Customize',
               onTap: _openCustomizeSheet,
             ),
             _ShareActionButton(
               icon: CupertinoIcons.share,
-              color: const Color(0xFF22C55E),
+              primary: true,
               label: 'Share',
               busy: _exporting,
               onTap: _sharePosterNative,
@@ -667,20 +664,9 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
           parent: BouncingScrollPhysics(),
         ),
         slivers: [
-          TempoSliverHeader(
+          const TempoSliverHeader(
             title: 'Share',
             showBackButton: true,
-            actions: [
-              TempoHeaderAction(
-                tooltip: 'Customize template',
-                onPressed: _openCustomizeSheet,
-                icon: Icon(
-                  CupertinoIcons.slider_horizontal_3,
-                  size: 19,
-                  color: c.textPrimary,
-                ),
-              ),
-            ],
           ),
           if (_loading)
             SliverFillRemaining(
@@ -759,40 +745,24 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
                         itemBuilder: (_, i) {
                           final tpl = _savedTemplates[i];
                           final isSelected = tpl.id == _activeTemplateId;
+                          final selInk =
+                              c.isDark ? Colors.black : Colors.white;
                           return GestureDetector(
                             onTap: () => _applyTemplate(tpl),
                             child: Container(
-                              padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+                              padding: const EdgeInsets.fromLTRB(13, 0, 6, 0),
                               decoration: BoxDecoration(
-                                color: isSelected
-                                    ? c.accent.withValues(
-                                        alpha: c.isDark ? 0.24 : 0.14,
-                                      )
-                                    : c.card,
+                                color: isSelected ? c.textPrimary : c.searchBg,
                                 borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: isSelected ? c.accent : c.cardBorder,
-                                ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
-                                    tpl.mode == 'month'
-                                        ? CupertinoIcons.calendar
-                                        : CupertinoIcons.sparkles,
-                                    size: 13.5,
-                                    color: isSelected
-                                        ? c.accent
-                                        : c.textSecondary,
-                                  ),
-                                  const SizedBox(width: 6),
                                   Text(
                                     tpl.name,
                                     style: TextStyle(
-                                      color: isSelected
-                                          ? c.accent
-                                          : c.textPrimary,
+                                      color:
+                                          isSelected ? selInk : c.textPrimary,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -804,9 +774,11 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
                                     child: Padding(
                                       padding: const EdgeInsets.all(4),
                                       child: Icon(
-                                        CupertinoIcons.xmark_circle_fill,
+                                        Icons.close_rounded,
                                         size: 15,
-                                        color: c.textTertiary,
+                                        color: isSelected
+                                            ? selInk.withValues(alpha: 0.72)
+                                            : c.textTertiary,
                                       ),
                                     ),
                                   ),
@@ -842,19 +814,15 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
                             width: 70,
                             height: 70,
                             margin: const EdgeInsets.only(right: 10),
+                            padding: const EdgeInsets.all(2.5),
                             decoration: BoxDecoration(
-                              color: c.card,
                               borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: _backgroundId == 'custom_photo'
-                                    ? c.accent
-                                    : c.cardBorder,
-                                width:
-                                    _backgroundId == 'custom_photo' ? 2.2 : 1,
-                              ),
+                              border: _backgroundId == 'custom_photo'
+                                  ? Border.all(color: c.accent, width: 2.2)
+                                  : null,
                             ),
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(14.5),
                               child: _backgroundId == 'custom_photo' &&
                                       _customPhotoPath != null &&
                                       LocalMediaService.fileExistsCached(
@@ -873,32 +841,35 @@ class _ProgressShareScreenState extends State<ProgressShareScreen> {
                                           color: Colors.black
                                               .withValues(alpha: 0.25),
                                           child: const Icon(
-                                            CupertinoIcons.photo_fill,
+                                            Icons.photo_outlined,
                                             color: Colors.white,
                                             size: 20,
                                           ),
                                         ),
                                       ],
                                     )
-                                  : Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          CupertinoIcons.photo_on_rectangle,
-                                          color: c.textSecondary,
-                                          size: 22,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Photo',
-                                          style: TextStyle(
+                                  : Container(
+                                      color: c.searchBg,
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.photo_library_outlined,
                                             color: c.textSecondary,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
+                                            size: 20,
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            'Photo',
+                                            style: TextStyle(
+                                              color: c.textSecondary,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                             ),
                           ),
@@ -1752,14 +1723,14 @@ class _ShareModeSwitcher extends StatelessWidget {
 
 class _ShareActionButton extends StatelessWidget {
   final IconData icon;
-  final Color color;
+  final bool primary;
   final String label;
   final VoidCallback onTap;
   final bool busy;
 
   const _ShareActionButton({
     required this.icon,
-    required this.color,
+    this.primary = false,
     required this.label,
     required this.onTap,
     this.busy = false,
@@ -1768,6 +1739,8 @@ class _ShareActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final bg = primary ? c.accent : c.searchBg;
+    final fg = primary ? Colors.white : c.textPrimary;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: busy ? null : onTap,
@@ -1775,32 +1748,32 @@ class _ShareActionButton extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 52,
-            height: 52,
+            width: 50,
+            height: 50,
             decoration: BoxDecoration(
-              color: color,
+              color: bg,
               shape: BoxShape.circle,
             ),
             child: Center(
               child: busy
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.2,
-                        color: Colors.white,
+                        color: fg,
                       ),
                     )
-                  : Icon(icon, color: Colors.white, size: 22),
+                  : Icon(icon, color: fg, size: 21),
             ),
           ),
           const SizedBox(height: 6),
           Text(
             label,
             style: TextStyle(
-              color: c.textSecondary,
+              color: primary ? c.textPrimary : c.textSecondary,
               fontSize: 12,
-              fontWeight: FontWeight.w500,
+              fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
             ),
           ),
         ],
@@ -2027,69 +2000,21 @@ class _SaveTemplateSheetBodyState extends State<_SaveTemplateSheetBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF6366F1).withValues(
-                    alpha: mc.isDark ? 0.22 : 0.13,
-                  ),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  CupertinoIcons.bookmark_fill,
-                  color: Color(0xFF6366F1),
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Save Template Locally',
-                  style: TextStyle(
-                    color: mc.textPrimary,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ),
-              TempoGlassCircleButton(
-                size: 34,
-                enableBlur: false,
-                enableRefraction: false,
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: Icon(
-                  CupertinoIcons.xmark,
-                  size: 15,
-                  color: mc.textSecondary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
           Text(
-            'Save your chosen layout, background, and visible metrics so you can reuse this style anytime.',
+            'Save template',
             style: TextStyle(
-              color: mc.textSecondary,
-              fontSize: 13.5,
-              height: 1.45,
+              color: mc.textPrimary,
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             decoration: BoxDecoration(
               color: mc.searchBg,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: mc.isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.045),
-              ),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: TextField(
               controller: _nameCtrl,
@@ -2283,26 +2208,12 @@ class _CustomizeTemplateSheetBodyState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Pinned header with circular icon badge, Reset chip, and Peek/Expand toggle
+          // Pinned header with Reset chip and Peek/Expand toggle
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: mc.accent.withValues(alpha: mc.isDark ? 0.22 : 0.13),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  CupertinoIcons.slider_horizontal_3,
-                  color: mc.accent,
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Customize Template',
+                  'Customize',
                   style: TextStyle(
                     color: mc.textPrimary,
                     fontSize: 19,
@@ -2328,33 +2239,24 @@ class _CustomizeTemplateSheetBodyState
                   });
                   _emit();
                 },
-                child: CustomPaint(
-                    foregroundPainter: LiquidGlassRimPainter(
-                      borderRadius: 999,
-                      isDark: mc.isDark,
-                      intensity: 0.72,
-                      strokeWidth: 0.85,
-                      showTopMeniscus: false,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: mc.searchBg,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'Reset',
-                        style: TextStyle(
-                          color: mc.accent,
-                          fontSize: 12.8,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: mc.searchBg,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Reset',
+                    style: TextStyle(
+                      color: mc.textPrimary,
+                      fontSize: 12.8,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                ),
               ),
               const SizedBox(width: 8),
               Tooltip(
@@ -2368,33 +2270,24 @@ class _CustomizeTemplateSheetBodyState
                     }
                     widget.sheetController.togglePeek();
                   },
-                  child: CustomPaint(
-                      foregroundPainter: LiquidGlassRimPainter(
-                        borderRadius: 999,
-                        isDark: mc.isDark,
-                        intensity: 0.72,
-                        strokeWidth: 0.85,
-                        showTopMeniscus: false,
-                      ),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: mc.searchBg,
-                          shape: BoxShape.circle,
-                        ),
-                        child: AnimatedRotation(
-                          turns: isPeeking ? 0.5 : 0.0,
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          child: Icon(
-                            CupertinoIcons.chevron_down,
-                            size: 14,
-                            color: mc.textSecondary,
-                          ),
-                        ),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: mc.searchBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: AnimatedRotation(
+                      turns: isPeeking ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: mc.textSecondary,
                       ),
                     ),
+                  ),
                 ),
               ),
             ],
@@ -2490,36 +2383,26 @@ class _CustomizeTemplateSheetBodyState
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => _toggleMetric(opt.key),
-                        child: CustomPaint(
-                            foregroundPainter: LiquidGlassRimPainter(
-                              borderRadius: 999,
-                              isDark: mc.isDark,
-                              intensity: active ? 1.12 : 0.65,
-                              strokeWidth: 0.9,
-                              showTopMeniscus: false,
-                              tintColor: active ? mc.accent : null,
-                            ),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              curve: Curves.easeOutCubic,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                color: active ? mc.accent : mc.searchBg,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                opt.label,
-                                style: TextStyle(
-                                  color: active ? Colors.white : mc.textPrimary,
-                                  fontSize: 13.2,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          curve: Curves.easeOutCubic,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active ? mc.accent : mc.searchBg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            opt.label,
+                            style: TextStyle(
+                              color: active ? Colors.white : mc.textPrimary,
+                              fontSize: 13.2,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
+                        ),
                       );
                     }).toList(),
                   ),
@@ -2614,12 +2497,7 @@ class _CustomizeTemplateSheetBodyState
                     ),
                     decoration: BoxDecoration(
                       color: mc.searchBg,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: mc.isDark
-                            ? Colors.white.withValues(alpha: 0.08)
-                            : Colors.black.withValues(alpha: 0.045),
-                      ),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: TextField(
                       controller: _captionCtrl,
@@ -2642,18 +2520,6 @@ class _CustomizeTemplateSheetBodyState
               ),
             ),
           ),
-
-          const SizedBox(height: 14),
-
-          // Pinned bouncy Done CTA (always reachable without scrolling)
-          TempoBouncyButton(
-            height: 50,
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              Navigator.of(context).pop();
-            },
-            child: const Text('Done'),
-          ),
         ],
       ),
     );
@@ -2671,37 +2537,27 @@ class _CustomizeTemplateSheetBodyState
         HapticFeedback.selectionClick();
         onTap();
       },
-      child: CustomPaint(
-          foregroundPainter: LiquidGlassRimPainter(
-            borderRadius: 999,
-            isDark: c.isDark,
-            intensity: active ? 1.08 : 0.62,
-            strokeWidth: 0.9,
-            showTopMeniscus: false,
-            tintColor: active ? c.accent : null,
-          ),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active ? c.accent : c.searchBg,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: active ? Colors.white : c.textPrimary,
-                fontSize: 13.2,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? c.accent : c.searchBg,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: active ? Colors.white : c.textPrimary,
+            fontSize: 13.2,
+            fontWeight: FontWeight.w600,
           ),
         ),
+      ),
     );
   }
 }

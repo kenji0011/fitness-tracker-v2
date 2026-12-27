@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../services/animation_speed_service.dart';
 import '../services/appearance_service.dart';
@@ -661,7 +662,7 @@ class _TempoBouncyButtonState extends State<TempoBouncyButton> {
             child: DefaultTextStyle.merge(
               style: TextStyle(
                 color: fg,
-                fontSize: 15.5,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.15,
               ),
@@ -674,13 +675,93 @@ class _TempoBouncyButtonState extends State<TempoBouncyButton> {
   }
 }
 
-/// Shared screen-space HyperOS 3 optical light field.
+/// Exact analytical critically-damped optical contact spring ported from
+/// NiladriHazra/LiquidDroid (`library/glass/src/optics.rs` `Contact`, Apache 2.0):
+/// - **Onset:** 10 Hz critically damped (`1 - (1 + t) * exp(-t)`) evaluated
+///   against elapsed time so skipped frames never slow the onset.
+/// - **Release:** 2 Hz critically damped fade coupled with an outward-expanding
+///   light wave (`expansion: 0.0 -> 1.0`).
+/// - **Quick re-touch:** resets cleanly without inheriting the prior release wave.
+class TempoGlassContactSpring {
+  static const double onsetHz = 10.0;
+  static const double releaseHz = 2.0;
+
+  double? _startSec;
+  double? _releaseStartSec;
+  double _releasePeakIntensity = 0.0;
+  Offset _center = Offset.zero;
+  double _intensity = 0.0;
+  double _expansion = 0.0;
+
+  Offset get center => _center;
+  double get intensity => _intensity;
+  double get expansion => _expansion;
+  bool get isActive => _startSec != null;
+
+  /// Residual `(1 + t) * exp(-t)` of a critically damped spring at rest.
+  static double residual(double ageSec, double hz) {
+    if (ageSec <= 0.0 || !ageSec.isFinite) return 1.0;
+    final t = (ageSec * hz * 2.0 * math.pi).clamp(0.0, 16.0);
+    return (1.0 + t) * math.exp(-t);
+  }
+
+  /// Evaluates contact state for a given pointer position (null when released)
+  /// and monotonic clock [nowSec]. Returns `true` while still animating.
+  bool sample(Offset? position, double nowSec) {
+    if (position != null) {
+      _center = position;
+      if (_releaseStartSec != null) {
+        _releaseStartSec = null;
+        _releasePeakIntensity = 0.0;
+        _startSec = nowSec;
+      }
+      final start = _startSec ??= nowSec;
+      final remaining = residual(nowSec - start, onsetHz);
+      _intensity = remaining < 0.001 ? 1.0 : (1.0 - remaining);
+      _expansion = 0.0;
+      return _intensity < 1.0;
+    }
+
+    final start = _startSec;
+    if (start != null) {
+      if (_releaseStartSec == null) {
+        _releaseStartSec = nowSec;
+        _releasePeakIntensity = 1.0 - residual(nowSec - start, onsetHz);
+      }
+      final remaining = residual(nowSec - _releaseStartSec!, releaseHz);
+      final liveIntensity = _releasePeakIntensity * remaining;
+      if (liveIntensity <= 0.001) {
+        reset();
+        return false;
+      }
+      _intensity = liveIntensity;
+      _expansion = (1.0 - remaining).clamp(0.0, 1.0);
+      return true;
+    }
+
+    _intensity = 0.0;
+    _expansion = 0.0;
+    return false;
+  }
+
+  void reset() {
+    _startSec = null;
+    _releaseStartSec = null;
+    _releasePeakIntensity = 0.0;
+    _center = Offset.zero;
+    _intensity = 0.0;
+    _expansion = 0.0;
+  }
+}
+
+/// Shared screen-space HyperOS 3 + LiquidDroid optical light field.
 ///
 /// Whenever any button or glass surface is pressed, it emits a 3D point light
-/// at the finger's global screen coordinates (`globalPosition`). All nearby
-/// Liquid Glass buttons and glass cards within [scatterRadius] (`~195 dp`) on
-/// the same active route subscribe via `CustomPaint`'s `repaint` listenable —
-/// zero widget rebuilds, instant AABB spatial culling, and 0% GPU cost at rest.
+/// at the finger's global screen coordinates (`globalPosition`) driven by
+/// [TempoGlassContactSpring] (10 Hz onset / 2 Hz expanding release wave).
+/// Nearby Liquid Glass buttons, cards, and GPU `BitChordGlassLensBox` shaders
+/// subscribe via `repaint` listenables — zero widget rebuilds, instant AABB
+/// spatial culling, and 0% GPU cost at rest.
 class TempoGlobalTouchLight extends ChangeNotifier {
   TempoGlobalTouchLight._();
 
@@ -689,6 +770,7 @@ class TempoGlobalTouchLight extends ChangeNotifier {
   _TempoGlobalTouchLightHostState? _host;
   Offset _globalPosition = Offset.zero;
   double _intensity = 0.0;
+  double _contactExpansion = 0.0;
   int? _activeSourceId;
   int? _activeRouteHash;
   double _scatterRadius = 195.0;
@@ -696,6 +778,11 @@ class TempoGlobalTouchLight extends ChangeNotifier {
   bool get hasHost => _host != null;
   Offset get globalPosition => _globalPosition;
   double get intensity => _intensity;
+
+  /// LiquidDroid expanding optical wave progress (`0.0` while held,
+  /// expanding smoothly `0.0 -> 1.0` at 2 Hz on finger release).
+  double get contactExpansion => _contactExpansion;
+
   int? get activeSourceId => _activeSourceId;
   int? get activeRouteHash => _activeRouteHash;
   double get scatterRadius => _scatterRadius;
@@ -708,13 +795,19 @@ class TempoGlobalTouchLight extends ChangeNotifier {
     if (identical(_host, host)) {
       _host = null;
       _intensity = 0.0;
+      _contactExpansion = 0.0;
       _activeSourceId = null;
       _activeRouteHash = null;
     }
   }
 
-  void _updateFromHost(double nextIntensity, {bool clearSource = false}) {
+  void _updateFromHost(
+    double nextIntensity, {
+    double nextExpansion = 0.0,
+    bool clearSource = false,
+  }) {
     _intensity = nextIntensity;
+    _contactExpansion = nextExpansion;
     if (clearSource) {
       _activeSourceId = null;
       _activeRouteHash = null;
@@ -734,9 +827,10 @@ class TempoGlobalTouchLight extends ChangeNotifier {
     _globalPosition = globalPosition;
     _scatterRadius = scatterRadius;
     if (_host != null) {
-      _host!._bloomIn();
+      _host!._bloomIn(globalPosition);
     } else {
       _intensity = 1.0;
+      _contactExpansion = 0.0;
       notifyListeners();
     }
   }
@@ -744,6 +838,7 @@ class TempoGlobalTouchLight extends ChangeNotifier {
   void emitMove(int sourceId, Offset globalPosition) {
     if (_activeSourceId != sourceId) return;
     _globalPosition = globalPosition;
+    _host?._moveTo(globalPosition);
     notifyListeners();
   }
 
@@ -753,6 +848,7 @@ class TempoGlobalTouchLight extends ChangeNotifier {
       _host!._finishAndFade();
     } else {
       _intensity = 0.0;
+      _contactExpansion = 0.0;
       _activeSourceId = null;
       _activeRouteHash = null;
       notifyListeners();
@@ -765,6 +861,7 @@ class TempoGlobalTouchLight extends ChangeNotifier {
       _host!._fadeOutNow();
     } else {
       _intensity = 0.0;
+      _contactExpansion = 0.0;
       _activeSourceId = null;
       _activeRouteHash = null;
       notifyListeners();
@@ -774,6 +871,7 @@ class TempoGlobalTouchLight extends ChangeNotifier {
   void resetForTest() {
     _host?._stopImmediately();
     _intensity = 0.0;
+    _contactExpansion = 0.0;
     _activeSourceId = null;
     _activeRouteHash = null;
     _globalPosition = Offset.zero;
@@ -782,8 +880,9 @@ class TempoGlobalTouchLight extends ChangeNotifier {
 }
 
 /// Root single-ticker host for [TempoGlobalTouchLight] mounted once in
-/// `MaterialApp.builder` so cross-button scatter light runs on a single
-/// synchronized 120Hz `AnimationController` with zero per-button ticker churn.
+/// `MaterialApp.builder` so cross-button scatter light and in-shader contact
+/// refraction waves run on a single synchronized 120Hz [Ticker] with zero
+/// per-button ticker churn.
 class TempoGlobalTouchLightHost extends StatefulWidget {
   final Widget child;
 
@@ -796,100 +895,133 @@ class TempoGlobalTouchLightHost extends StatefulWidget {
 
 class _TempoGlobalTouchLightHostState extends State<TempoGlobalTouchLightHost>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _pendingFadeOut = false;
+  Ticker? _ticker;
+  Duration _lastElapsed = Duration.zero;
+  double _clockSec = 0.0;
+  final TempoGlassContactSpring _spring = TempoGlassContactSpring();
+  Offset? _heldPosition;
+  bool _pendingMinBloomRelease = false;
+
+  // Frame-0 lead (14 ms) so initial contact shows a responsive glint immediately
+  static const double _onsetLeadSec = 0.014;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, value: 0.0)
-      ..addListener(_onTick)
-      ..addStatusListener(_onStatus);
     TempoGlobalTouchLight.instance._attachHost(this);
   }
 
   @override
   void dispose() {
     TempoGlobalTouchLight.instance._detachHost(this);
-    _ctrl.removeListener(_onTick);
-    _ctrl.removeStatusListener(_onStatus);
-    _ctrl.dispose();
+    _ticker?.dispose();
+    _ticker = null;
     super.dispose();
   }
 
-  Duration get _bloomDur => TempoAnimationSpeedService.instance.scale(
-        const Duration(milliseconds: 105),
-      );
-
-  Duration get _peakFinishDur => TempoAnimationSpeedService.instance.scale(
-        const Duration(milliseconds: 65),
-      );
-
-  Duration get _fadeDur => TempoAnimationSpeedService.instance.scale(
-        const Duration(milliseconds: 340),
-      );
-
-  void _onTick() {
-    TempoGlobalTouchLight.instance._updateFromHost(_ctrl.value);
-  }
-
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed && _pendingFadeOut) {
-      _pendingFadeOut = false;
-      _ctrl.animateBack(
-        0.0,
-        duration: _fadeDur,
-        curve: Curves.easeOutCubic,
-      );
-    } else if (status == AnimationStatus.dismissed ||
-        (status == AnimationStatus.completed && _ctrl.value <= 0.001)) {
-      _pendingFadeOut = false;
-      TempoGlobalTouchLight.instance._updateFromHost(0.0, clearSource: true);
+  void _ensureTicking({bool restart = false}) {
+    _ticker ??= createTicker(_onTick);
+    if (restart && _ticker!.isActive) {
+      _ticker!.stop();
+    }
+    if (!_ticker!.isActive) {
+      _lastElapsed = Duration.zero;
+      _ticker!.start();
     }
   }
 
-  void _bloomIn() {
-    if (!mounted) return;
-    _pendingFadeOut = false;
-    // Zero-frame-latency initial contact glint so even Frame 0 responds instantly
-    if (_ctrl.value < 0.18) {
-      _ctrl.value = 0.18;
-    }
-    _ctrl.animateTo(
-      1.0,
-      duration: _bloomDur,
-      curve: Curves.easeOutCubic,
+  void _stopTicker() {
+    _ticker?.stop();
+    _lastElapsed = Duration.zero;
+  }
+
+  void _onTick(Duration elapsed) {
+    final rawDt = math.max(
+      0.0,
+      (elapsed - _lastElapsed).inMicroseconds / 1e6,
     );
+    _lastElapsed = elapsed;
+    final speedFactor =
+        1.0 / TempoAnimationSpeedService.instance.multiplier.clamp(0.5, 1.6);
+    _clockSec += rawDt * speedFactor;
+
+    if (_pendingMinBloomRelease && _spring.intensity >= 0.78) {
+      _pendingMinBloomRelease = false;
+      _heldPosition = null;
+    }
+
+    final keepGoing = _spring.sample(_heldPosition, _clockSec);
+    if (!keepGoing && _heldPosition == null) {
+      _stopTicker();
+      TempoGlobalTouchLight.instance._updateFromHost(
+        0.0,
+        nextExpansion: 0.0,
+        clearSource: true,
+      );
+      return;
+    }
+
+    TempoGlobalTouchLight.instance._updateFromHost(
+      _spring.intensity,
+      nextExpansion: _spring.expansion,
+    );
+    if (!keepGoing) {
+      _stopTicker();
+    }
+  }
+
+  void _bloomIn(Offset globalPos) {
+    if (!mounted) return;
+    _pendingMinBloomRelease = false;
+    _heldPosition = globalPos;
+    // Start a fresh onset wave with an immediate 14ms visual lead
+    _spring.reset();
+    _spring.sample(globalPos, _clockSec);
+    _clockSec += _onsetLeadSec;
+    _spring.sample(globalPos, _clockSec);
+    TempoGlobalTouchLight.instance._updateFromHost(
+      _spring.intensity,
+      nextExpansion: _spring.expansion,
+    );
+    _ensureTicking(restart: true);
+  }
+
+  void _moveTo(Offset globalPos) {
+    if (!mounted || _heldPosition == null) return;
+    _heldPosition = globalPos;
   }
 
   void _finishAndFade() {
     if (!mounted) return;
-    if (_ctrl.value < 0.78) {
-      _pendingFadeOut = true;
-      _ctrl.animateTo(
-        1.0,
-        duration: _peakFinishDur,
-        curve: Curves.easeOutCubic,
-      );
-    } else {
-      _fadeOutNow();
+    if (_spring.intensity < 0.78 && _heldPosition != null) {
+      _pendingMinBloomRelease = true;
+      _ensureTicking();
+      return;
     }
+    _fadeOutNow();
   }
 
   void _fadeOutNow() {
     if (!mounted) return;
-    _pendingFadeOut = false;
-    _ctrl.animateBack(
-      0.0,
-      duration: _fadeDur,
-      curve: Curves.easeOutCubic,
-    );
+    _pendingMinBloomRelease = false;
+    _heldPosition = null;
+    if (!_spring.isActive) {
+      _stopTicker();
+      TempoGlobalTouchLight.instance._updateFromHost(
+        0.0,
+        nextExpansion: 0.0,
+        clearSource: true,
+      );
+      return;
+    }
+    _ensureTicking();
   }
 
   void _stopImmediately() {
-    _pendingFadeOut = false;
-    _ctrl.stop();
-    _ctrl.value = 0.0;
+    _pendingMinBloomRelease = false;
+    _heldPosition = null;
+    _spring.reset();
+    _stopTicker();
   }
 
   @override
@@ -1793,13 +1925,20 @@ class LocalProfileAvatar extends StatelessWidget {
                 fit: BoxFit.cover,
               )
             : Center(
-                child: Text(
-                  _initials,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: size * 0.38,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
+                child: Padding(
+                  padding: EdgeInsets.all(size * 0.14),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _initials,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: size * 0.38,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
                   ),
                 ),
               ),

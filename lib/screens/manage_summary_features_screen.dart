@@ -206,18 +206,12 @@ class _ManageSummaryFeaturesScreenState
                             decoration: BoxDecoration(
                               color: c.card,
                               borderRadius: BorderRadius.circular(18),
-                              border: c.isDark
-                                  ? null
-                                  : Border.all(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.05,
-                                      ),
-                                    ),
+                              border: Border.all(color: c.cardBorder),
                             ),
                             child: Text(
                               'No cards selected. Tap + below to add features back to Summary.',
                               style: TextStyle(
-                                color: c.textTertiary,
+                                color: c.textSecondary,
                                 fontSize: 13.5,
                                 height: 1.4,
                               ),
@@ -250,7 +244,7 @@ class _ManageSummaryFeaturesScreenState
                             child: Text(
                               'All features are displayed on Summary. Tap - on any card above to hide it.',
                               style: TextStyle(
-                                color: c.textTertiary,
+                                color: c.textSecondary,
                                 fontSize: 13.5,
                                 height: 1.4,
                               ),
@@ -328,8 +322,8 @@ class _FeatureToggleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final badgeBg = isActive
-        ? (c.isDark ? const Color(0xFF42434A) : const Color(0xFFB5B5BC))
-        : const Color(0xFF4CD964);
+        ? (c.isDark ? const Color(0xFF42434A) : const Color(0xFF6E6E73))
+        : const Color(0xFF1F9D4A);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -343,9 +337,7 @@ class _FeatureToggleCard extends StatelessWidget {
             decoration: BoxDecoration(
               color: c.card,
               borderRadius: BorderRadius.circular(18),
-              border: c.isDark
-                  ? null
-                  : Border.all(color: Colors.black.withValues(alpha: 0.05)),
+              border: Border.all(color: c.cardBorder),
               boxShadow: c.isDark
                   ? null
                   : [

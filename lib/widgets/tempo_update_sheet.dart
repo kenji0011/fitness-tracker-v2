@@ -1,11 +1,9 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/app_update_service.dart';
-import '../services/appearance_service.dart';
 import '../theme/app_colors.dart';
 import 'ios_stretch_sheet.dart';
 import 'liquid_glass_surface.dart';
@@ -319,7 +317,6 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final reduceBlur = TempoAppearanceService.instance.reduceDynamicBlur;
     final bottomInset = math.max(MediaQuery.viewPaddingOf(context).bottom, 14.0);
     final floatingBottomMargin = bottomInset + 18.0;
 
@@ -328,31 +325,19 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
         : 0.0;
     final pct = (progress * 100).round();
 
-    // Pure soft frosted blur surface (no optical glass refraction lens).
-    final surfaceColor = reduceBlur
-        ? c.card
-        : (c.isDark
-            ? const Color(0xFF181A1F).withValues(alpha: 0.78)
-            : const Color(0xFFFDFDFE).withValues(alpha: 0.84));
-    final borderColor = c.isDark
-        ? Colors.white.withValues(alpha: 0.11)
-        : Colors.white.withValues(alpha: 0.75);
-    final subtleFill = c.isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.black.withValues(alpha: 0.055);
+    final subtleFill = c.searchBg;
 
     final innerContent = Container(
       decoration: BoxDecoration(
-        color: surfaceColor,
+        color: c.card,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: borderColor, width: 0.9),
+        border: Border.all(color: c.cardBorder, width: 0.8),
       ),
       padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Subtle drag handle
           Center(
             child: Container(
               width: 36,
@@ -363,136 +348,39 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
               ),
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          // Minimal, uncluttered header (no rocket icon)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NEW VERSION',
-                      style: TextStyle(
-                        color: c.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Update available',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.45,
-                        height: 1.12,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        if (AppUpdateService.currentDisplayVersion !=
-                            widget.release.displayVersion) ...[
-                          Text(
-                            AppUpdateService.currentDisplayVersion,
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 13,
-                            color: c.textTertiary,
-                          ),
-                        ],
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8.5,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.accent.withValues(
-                              alpha: c.isDark ? 0.22 : 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            widget.release.displayVersion,
-                            style: TextStyle(
-                              color: c.isDark ? c.accent : c.textPrimary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '· ${widget.release.formattedSize}',
-                          style: TextStyle(
-                            color: c.textTertiary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Simple soft circular close button
-              Semantics(
-                label: 'Dismiss',
-                button: true,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    _cancelToken?.cancel();
-                    Navigator.of(context).pop();
-                  },
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: subtleFill,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: c.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            'Update available',
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.45,
+              height: 1.12,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            AppUpdateService.currentDisplayVersion !=
+                    widget.release.displayVersion
+                ? '${AppUpdateService.currentDisplayVersion} → ${widget.release.displayVersion} · ${widget.release.formattedSize}'
+                : '${widget.release.displayVersion} · ${widget.release.formattedSize}',
+            style: TextStyle(
+              color: c.textSecondary,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
 
-          const SizedBox(height: 16),
-          Divider(height: 1, thickness: 0.7, color: c.divider),
+          const SizedBox(height: 14),
 
           // Structured release notes
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 210),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 14),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               physics: const BouncingScrollPhysics(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,7 +391,7 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
                       Text(
                         _sections[s].heading!.toUpperCase(),
                         style: TextStyle(
-                          color: c.textSecondary,
+                          color: c.textTertiary,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.85,
@@ -521,8 +409,7 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
             ),
           ),
 
-          Divider(height: 1, thickness: 0.7, color: c.divider),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
 
           // Dynamic action & progress area
           if (_phase == _UpdatePhase.downloading ||
@@ -636,7 +523,9 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
                       child: Text(
                         _errorMessage!,
                         style: TextStyle(
-                          color: c.isDark ? c.textPrimary : c.moveRed,
+                          color: c.isDark
+                              ? c.textPrimary
+                              : const Color(0xFFB91C1C),
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         ),
@@ -700,26 +589,14 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: c.isDark ? 0.42 : 0.14),
-              blurRadius: 32,
+              color: Colors.black.withValues(alpha: c.isDark ? 0.36 : 0.12),
+              blurRadius: 28,
               spreadRadius: -6,
-              offset: const Offset(0, 14),
+              offset: const Offset(0, 12),
             ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: reduceBlur
-              ? innerContent
-              : BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                    sigmaX: 24.0,
-                    sigmaY: 24.0,
-                    tileMode: ui.TileMode.clamp,
-                  ),
-                  child: innerContent,
-                ),
-        ),
+        child: innerContent,
       ),
     );
   }
@@ -769,7 +646,7 @@ class _TempoUpdateFloatingModalState extends State<_TempoUpdateFloatingModal>
             width: 4.5,
             height: 4.5,
             decoration: BoxDecoration(
-              color: c.accent.withValues(alpha: 0.8),
+              color: c.textTertiary,
               shape: BoxShape.circle,
             ),
           ),

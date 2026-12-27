@@ -41,6 +41,19 @@ class BitChordPillMotion extends ChangeNotifier {
   static const double _followTau = 0.05;
   static const double _signTau = 0.25;
 
+  /// LiquidDroid (`dynamics.rs`, Apache 2.0) resting-contact first-frame lead:
+  /// pre-steps ONLY the lift springs by one 120Hz frame (`8.33 ms`) when
+  /// lifting from rest so Frame 0 already shows visible displacement & velocity.
+  static const double _firstFrameLeadSec = 1.0 / 120.0;
+
+  /// LiquidDroid (`dynamics.rs`, Apache 2.0) minimum visual lift bloom hold:
+  /// quick taps & short adjacent-tab hops bloom richly instead of flashing,
+  /// while tab selection and haptics still commit immediately on pointer up.
+  static const double _minLiftHoldSec = 0.20;
+
+  static const double _dragVelTau = 0.035;
+  static const double _maxReleaseVelocity = 14.0;
+
   final TickerProvider _vsync;
   Ticker? _ticker;
   Duration? _lastElapsed;
@@ -70,6 +83,8 @@ class BitChordPillMotion extends ChangeNotifier {
   bool _dragging = false;
   double _dragTarget = 0.0;
   double _dragFollow = 0.0;
+  double _dragVel = 0.0;
+  double _minLiftRemaining = 0.0;
 
   double _travelSign = 0.0;
   double _travelSignEased = 0.0;
@@ -137,6 +152,59 @@ class BitChordPillMotion extends ChangeNotifier {
     );
   }
 
+  /// Stretch beyond a boundary with a finite asymptote `[±limit]` and exact
+  /// unit slope at zero (ported from LiquidDroid `dynamics.rs` `rubber_band`).
+  static double rubberBand(double distance, double limit) {
+    if (limit <= 0.0 || !distance.isFinite || !limit.isFinite) return 0.0;
+    return distance / (1.0 + distance.abs() / limit);
+  }
+
+  void _leadRestingLift() {
+    if (reduceMotion) return;
+    final atRest = _liftXPos == 0.0 &&
+        _liftYPos == 0.0 &&
+        _liftPos == 0.0 &&
+        _liftXVel == 0.0 &&
+        _liftYVel == 0.0 &&
+        _liftVel == 0.0;
+    if (!atRest) return;
+    final (lx, lxv) = _stepLift(
+      _liftXPos,
+      _liftXVel,
+      1.0,
+      _firstFrameLeadSec,
+      _liftStiffness,
+      _liftDampingX,
+    );
+    _liftXPos = lx;
+    _liftXVel = lxv;
+
+    final (ly, lyv) = _stepLift(
+      _liftYPos,
+      _liftYVel,
+      1.0,
+      _firstFrameLeadSec,
+      _liftStiffness,
+      _liftDampingY,
+    );
+    _liftYPos = ly;
+    _liftYVel = lyv;
+
+    final (lm, lmv) = _stepLift(
+      _liftPos,
+      _liftVel,
+      1.0,
+      _firstFrameLeadSec,
+      _materialStiffness,
+      _materialDamping,
+    );
+    _liftPos = lm;
+    _liftVel = lmv;
+
+    _handover +=
+        (0.0 - _handover) * (1.0 - math.exp(-_firstFrameLeadSec / _glassReturnTau));
+  }
+
   /// Tab tapped: lift into crystal glass and glide there on the travel spring.
   void animateTo(int next) {
     if (next == _index && !_dragging && _isFlat) return;
@@ -144,14 +212,21 @@ class BitChordPillMotion extends ChangeNotifier {
       snapTo(next);
       return;
     }
+    final wasLifted = _lifted;
     _index = next;
     _dragging = false;
+    _dragVel = 0.0;
     _travelActive = true;
     _lifted = true;
+    if (!wasLifted) {
+      _minLiftRemaining = _minLiftHoldSec;
+      _leadRestingLift();
+    }
     // Retarget smoothly from current position, preserving momentum!
     _travelFrom = _travelPos;
     _travelTarget = next.toDouble();
     _travelSign = _signOfTravel(_travelTarget - _travelFrom);
+    _publish();
     _isFlat = false;
     _ensureRunning();
     notifyListeners();
@@ -167,7 +242,9 @@ class BitChordPillMotion extends ChangeNotifier {
     _travelVel = 0.0;
     _travelActive = false;
     _dragging = false;
+    _dragVel = 0.0;
     _lifted = false;
+    _minLiftRemaining = 0.0;
     _liftXPos = 0.0;
     _liftXVel = 0.0;
     _liftYPos = 0.0;
@@ -186,8 +263,10 @@ class BitChordPillMotion extends ChangeNotifier {
 
   /// Finger or pointer picked up / started hovering the glass pill.
   void startDrag({double? initialPosition}) {
+    final wasLifted = _lifted;
     final basePos = initialPosition ?? (_dragging ? _dragFollow : _travelPos);
     _dragging = true;
+    _dragVel = 0.0;
     _travelActive = false;
     _lifted = !reduceMotion;
     _travelSign = 0.0;
@@ -199,34 +278,44 @@ class BitChordPillMotion extends ChangeNotifier {
     }
     _dragTarget = basePos;
     _travelVel = 0.0;
+    if (_lifted && !wasLifted) {
+      _minLiftRemaining = _minLiftHoldSec;
+      _leadRestingLift();
+    }
+    _publish();
     _isFlat = false;
     _ensureRunning();
     notifyListeners();
   }
 
   /// Updates the continuous finger/hover target in tab steps (`0.0 .. count - 1`),
-  /// applying gentle rubber-band resistance past the ends.
+  /// applying smooth asymptotic rubber-band resistance past the ends.
   void dragTo(double rawPosition, {required int itemCount}) {
-    if (!_dragging) startDrag(initialPosition: rawPosition.clamp(0.0, (itemCount - 1).toDouble()));
+    if (!_dragging) {
+      startDrag(
+        initialPosition: rawPosition.clamp(0.0, (itemCount - 1).toDouble()),
+      );
+    }
     final maxIdx = math.max(0, itemCount - 1).toDouble();
     double target = rawPosition;
     if (rawPosition < 0.0) {
-      final over = -rawPosition;
-      target = -0.22 * (1.0 - math.exp(-over * 3.0));
+      target = rubberBand(rawPosition, 0.22);
     } else if (rawPosition > maxIdx) {
-      final over = rawPosition - maxIdx;
-      target = maxIdx + 0.22 * (1.0 - math.exp(-over * 3.0));
+      target = maxIdx + rubberBand(rawPosition - maxIdx, 0.22);
     }
     _dragTarget = target;
     _ensureRunning();
   }
 
-  /// Finger released / hover exited: snap cleanly onto [next] while staying
-  /// lifted until landing (`HANDOVER_START`), then deflate into the flat pill.
+  /// Finger released / hover exited: carry flick momentum into the settling
+  /// spring while staying lifted until landing (`HANDOVER_START`) and minimum
+  /// bloom lifetime complete, then deflate into the flat pill.
   void release(int next) {
     if (!_dragging) return;
     final from = _dragFollow;
+    final carryVel = _dragVel.clamp(-_maxReleaseVelocity, _maxReleaseVelocity);
     _dragging = false;
+    _dragVel = 0.0;
     _index = next;
     if (reduceMotion) {
       snapTo(next);
@@ -234,7 +323,7 @@ class BitChordPillMotion extends ChangeNotifier {
     }
     _travelActive = true;
     _travelPos = from;
-    _travelVel = 0.0;
+    _travelVel = carryVel.isFinite ? carryVel : 0.0;
     _travelFrom = from;
     _travelTarget = next.toDouble();
     _travelSign = _signOfTravel(_travelTarget - _travelFrom);
@@ -300,17 +389,32 @@ class BitChordPillMotion extends ChangeNotifier {
     }
 
     // 2. Smooth exponential finger/hover follower (`FOLLOW_TAU = 0.05s`)
+    //    with exponentially smoothed velocity tracking for flick momentum carry.
     if (_dragging) {
+      final prevFollow = _dragFollow;
       if (reduceMotion) {
         _dragFollow = _dragTarget;
+        _dragVel = 0.0;
       } else if (dt > 0.0) {
-        _dragFollow += (_dragTarget - _dragFollow) * (1.0 - math.exp(-dt / _followTau));
+        _dragFollow +=
+            (_dragTarget - _dragFollow) * (1.0 - math.exp(-dt / _followTau));
+        final instVel = (_dragFollow - prevFollow) / dt;
+        final velAlpha = 1.0 - math.exp(-dt / _dragVelTau);
+        _dragVel += (instVel - _dragVel) * velAlpha;
       }
       _travelPos = _dragFollow;
     }
 
-    // 3. Lifted size & material springs (held aloft until HANDOVER_START = 0.92)
-    if (!_dragging && (travelSettled || _travelProgress() >= _handoverStart)) {
+    // 3. Lifted size & material springs (held aloft until both minimum bloom
+    //    lifetime and HANDOVER_START = 0.92 complete; skipped under reduceMotion).
+    if (reduceMotion) {
+      _minLiftRemaining = 0.0;
+    } else if (dt > 0.0 && _minLiftRemaining > 0.0) {
+      _minLiftRemaining = math.max(0.0, _minLiftRemaining - dt);
+    }
+    if (!_dragging &&
+        _minLiftRemaining <= 0.0 &&
+        (travelSettled || _travelProgress() >= _handoverStart)) {
       _lifted = false;
     }
     final liftTarget = _lifted ? 1.0 : 0.0;

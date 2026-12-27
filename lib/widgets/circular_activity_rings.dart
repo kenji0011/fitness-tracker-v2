@@ -298,12 +298,13 @@ class _CircularRingsPainter extends CustomPainter {
 
       // 4. Starting cap icon seated right at 12 o'clock
       if (showCapIcons) {
+        final useDarkInk = isDark || activeColor.computeLuminance() > 0.42;
         _drawCapIcon(
           canvas: canvas,
           center: startPos,
           icon: ring.icon,
           iconSize: stroke * 0.54,
-          color: isDark ? const Color(0xFF121214) : Colors.white,
+          color: useDarkInk ? const Color(0xFF121214) : Colors.white,
         );
       }
     }

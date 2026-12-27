@@ -13,7 +13,6 @@ import '../services/workout_goal_service.dart';
 import '../theme/app_colors.dart';
 import 'ios_stretch_sheet.dart';
 import 'liquid_glass_surface.dart';
-import 'tempo_sliver_header.dart';
 import 'tempo_toast.dart';
 
 class QuickSetLogResult {
@@ -243,113 +242,82 @@ class _QuickSetLogSheetBodyState extends State<_QuickSetLogSheetBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.exercise.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 18.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.35,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      (_lastLoggedLabel ?? 'Quick set log').toUpperCase(),
-                      style: TextStyle(
-                        color: _lastLoggedLabel != null
-                            ? (c.isDark ? c.accent : c.textPrimary)
-                            : c.textSecondary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.75,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
+              Text(
+                widget.exercise.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: 18.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.35,
                 ),
               ),
-              const SizedBox(width: 8),
-              TempoGlassCircleButton(
-                size: 36,
-                enableBlur: false,
-                enableRefraction: false,
-                tooltip: 'Close',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: Icon(
-                  CupertinoIcons.xmark,
-                  size: 15,
-                  color: c.textSecondary,
+              if (_lastLoggedLabel != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  _lastLoggedLabel!,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           if (_loading)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(child: CupertinoActivityIndicator(color: c.accent)),
             )
           else ...[
-            Container(
-              decoration: BoxDecoration(
-                color: c.cardAlt,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: c.cardBorder, width: 1),
-              ),
-              child: Column(
-                children: [
-                  if (widget.exercise.requiresWeightInput) ...[
-                    _QuickStepperRow(
-                      label: widget.exercise.isAssistedWeight
-                          ? 'Assist'
-                          : 'Weight',
-                      valueText: '$weightStr $_weightUnit',
-                      onMinus: () => _stepWeight(-weightStep),
-                      onPlus: () => _stepWeight(weightStep),
-                    ),
-                    Divider(
-                      height: 0.6,
-                      thickness: 0.6,
-                      indent: 16,
-                      endIndent: 16,
-                      color: c.divider,
-                    ),
-                  ],
+            Column(
+              children: [
+                if (widget.exercise.requiresWeightInput) ...[
                   _QuickStepperRow(
-                    label: 'Sets',
-                    valueText: '$_setsValue',
-                    onMinus: () => _stepSets(-1),
-                    onPlus: () => _stepSets(1),
+                    label: widget.exercise.isAssistedWeight
+                        ? 'Assist'
+                        : 'Weight',
+                    valueText: '$weightStr $_weightUnit',
+                    onMinus: () => _stepWeight(-weightStep),
+                    onPlus: () => _stepWeight(weightStep),
                   ),
                   Divider(
-                    height: 0.6,
-                    thickness: 0.6,
-                    indent: 16,
-                    endIndent: 16,
+                    height: 0.7,
+                    thickness: 0.7,
                     color: c.divider,
                   ),
-                  _QuickStepperRow(
-                    label: widget.exercise.isTimedExercise ? 'Duration' : 'Reps',
-                    valueText: widget.exercise.isTimedExercise
-                        ? '${_repsValue}s'
-                        : '$_repsValue',
-                    onMinus: () => _stepReps(
-                      widget.exercise.isTimedExercise ? -15 : -1,
-                    ),
-                    onPlus: () => _stepReps(
-                      widget.exercise.isTimedExercise ? 15 : 1,
-                    ),
-                  ),
                 ],
-              ),
+                _QuickStepperRow(
+                  label: 'Sets',
+                  valueText: '$_setsValue',
+                  onMinus: () => _stepSets(-1),
+                  onPlus: () => _stepSets(1),
+                ),
+                Divider(
+                  height: 0.7,
+                  thickness: 0.7,
+                  color: c.divider,
+                ),
+                _QuickStepperRow(
+                  label: widget.exercise.isTimedExercise ? 'Duration' : 'Reps',
+                  valueText: widget.exercise.isTimedExercise
+                      ? '${_repsValue}s'
+                      : '$_repsValue',
+                  onMinus: () => _stepReps(
+                    widget.exercise.isTimedExercise ? -15 : -1,
+                  ),
+                  onPlus: () => _stepReps(
+                    widget.exercise.isTimedExercise ? 15 : 1,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 18),
             TempoBouncyButton(
@@ -381,7 +349,7 @@ class _QuickStepperRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         children: [
           Expanded(
@@ -394,7 +362,7 @@ class _QuickStepperRow extends StatelessWidget {
               ),
             ),
           ),
-          _StepperPillButton(icon: CupertinoIcons.minus, onTap: onMinus),
+          _StepperPillButton(icon: Icons.remove_rounded, onTap: onMinus),
           SizedBox(
             width: 86,
             child: Text(
@@ -408,7 +376,7 @@ class _QuickStepperRow extends StatelessWidget {
               ),
             ),
           ),
-          _StepperPillButton(icon: CupertinoIcons.add, onTap: onPlus),
+          _StepperPillButton(icon: Icons.add_rounded, onTap: onPlus),
         ],
       ),
     );
@@ -428,19 +396,16 @@ class _StepperPillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: c.card,
+          color: c.searchBg,
           shape: BoxShape.circle,
-          border: Border.all(
-            color: c.cardBorder,
-            width: 1,
-          ),
         ),
-        child: Icon(icon, size: 17, color: c.textPrimary),
+        child: Icon(icon, size: 19, color: c.textPrimary),
       ),
     );
   }

@@ -82,26 +82,24 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Minimal History card displays clean latest session + relative date + session count (no icon clutter)
-        expect(find.text('History'), findsOneWidget);
-        expect(find.text('25m · 210 kcal'), findsOneWidget);
-        expect(find.text('1 session'), findsOneWidget);
-        expect(find.text('Today'), findsOneWidget);
+        // Redundant inline History card is removed; single header History button
+        // opens the full Workout History sheet with summary row & completed logs.
+        expect(find.text('History'), findsNothing);
+        expect(find.byTooltip('Workout history'), findsOneWidget);
 
-        // Open History bottom sheet & verify minimal summary row + clean row layout + dismissal
-        await tester.tap(find.text('All').first);
+        await tester.tap(find.byTooltip('Workout history'));
         await tester.pumpAndSettle();
         expect(find.text('Workout History'), findsOneWidget);
         expect(find.text('Sessions'), findsOneWidget);
         expect(find.text('Time'), findsOneWidget);
         expect(find.text('kcal'), findsOneWidget);
         expect(find.text('25m · 210 kcal · Hard'), findsOneWidget);
-        await tester.tap(find.byIcon(CupertinoIcons.xmark));
+        // Dismiss sheet via scrim tap (no redundant X button)
+        await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
         expect(find.text('Workout History'), findsNothing);
 
-        // 13 grouped programs badge + Chest Power card (default Medium = 25 min)
-        expect(find.text('13'), findsOneWidget);
+        // Clean Chest Power card (default Medium = 25 min, compact 2-item meta, no scattered exercise list)
         final chestCard = find.ancestor(
           of: find.text('Chest Power'),
           matching: find.byType(WorkoutProgramCard),
@@ -109,6 +107,9 @@ void main() {
         expect(chestCard, findsOneWidget);
         await tester.ensureVisible(chestCard);
         await tester.pumpAndSettle();
+
+        // Single-level cards omit noisy third-line exercise dumps
+        expect(find.textContaining('Lat Pulldowns'), findsNothing);
 
         // Zero thumbnail checkmark, flame icon, list-bullet icon, or redundant 'Medium' pill
         expect(

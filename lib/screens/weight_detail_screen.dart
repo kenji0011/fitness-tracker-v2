@@ -207,56 +207,42 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: const BoxDecoration(
-                          color: _weightGreen,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          CupertinoIcons.gauge,
-                          color: Colors.white,
-                          size: 19,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Add weight',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 19.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.35,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'Add weight',
+                    style: TextStyle(
+                      color: mc.textPrimary,
+                      fontSize: 19.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
+                    ),
                   ),
                   const SizedBox(height: 18),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: mc.searchBg,
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(color: mc.cardBorder, width: 0.8),
+                      borderRadius: BorderRadius.circular(28),
                     ),
                     child: Row(
                       children: [
-                        TempoGlassCircleButton(
-                          size: 50,
-                          tooltip: 'Decrease weight',
-                          onPressed: () => adjust(-step),
-                          icon: Icon(
-                            CupertinoIcons.minus,
-                            color: mc.textPrimary,
-                            size: 20,
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => adjust(-step),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: mc.card,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.remove_rounded,
+                              color: mc.textPrimary,
+                              size: 20,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -302,14 +288,21 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        TempoGlassCircleButton(
-                          size: 50,
-                          tooltip: 'Increase weight',
-                          onPressed: () => adjust(step),
-                          icon: Icon(
-                            CupertinoIcons.add,
-                            color: mc.textPrimary,
-                            size: 20,
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => adjust(step),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: mc.card,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.add_rounded,
+                              color: mc.textPrimary,
+                              size: 20,
+                            ),
                           ),
                         ),
                       ],
@@ -406,56 +399,42 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        color: _weightGreen,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.scope,
-                        color: Colors.white,
-                        size: 19,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Target weight',
-                        style: TextStyle(
-                          color: mc.textPrimary,
-                          fontSize: 19.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.35,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Target weight',
+                  style: TextStyle(
+                    color: mc.textPrimary,
+                    fontSize: 19.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.35,
+                  ),
                 ),
                 const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 12,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: mc.searchBg,
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(color: mc.cardBorder, width: 0.8),
+                    borderRadius: BorderRadius.circular(28),
                   ),
                   child: Row(
                     children: [
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Decrease target',
-                        onPressed: () => adjust(-step),
-                        icon: Icon(
-                          CupertinoIcons.minus,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(-step),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.remove_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                       Expanded(
@@ -486,14 +465,21 @@ class _WeightDetailScreenState extends State<WeightDetailScreen> {
                           ],
                         ),
                       ),
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Increase target',
-                        onPressed: () => adjust(step),
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(step),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ],

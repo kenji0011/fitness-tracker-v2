@@ -28,6 +28,7 @@ class TempoLiquidVideoPlayer extends StatefulWidget {
   final bool autoPlay;
   final bool initialLooping;
   final double borderRadius;
+  final bool showRim;
 
   /// Optional external controller (used by fullscreen and widget tests).
   final VideoPlayerController? externalController;
@@ -39,6 +40,7 @@ class TempoLiquidVideoPlayer extends StatefulWidget {
     this.autoPlay = false,
     this.initialLooping = true,
     this.borderRadius = 24,
+    this.showRim = true,
     this.externalController,
   });
 
@@ -325,7 +327,7 @@ class _TempoLiquidVideoPlayerState extends State<TempoLiquidVideoPlayer> {
         child: AspectRatio(
           aspectRatio: _resolvedAspectRatio(),
           child: CustomPaint(
-            foregroundPainter: useGlass
+            foregroundPainter: (useGlass && widget.showRim)
                 ? LiquidGlassRimPainter(
                     borderRadius: widget.borderRadius,
                     isDark: true,

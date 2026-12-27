@@ -1,10 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:jiggicons/jiggicons.dart';
 import 'package:provider/provider.dart';
 
 import '../screens/workout_detail_screen.dart';
@@ -18,7 +16,7 @@ import '../theme/app_colors.dart';
 import 'ios_stretch_sheet.dart';
 import 'liquid_glass_surface.dart';
 import 'quick_log_meal_sheet.dart';
-import 'tempo_jigg_icon.dart';
+import 'tempo_minimal_primitives.dart';
 import 'tempo_morph_route.dart';
 import 'tempo_sliver_header.dart';
 import 'tempo_spring_physics.dart';
@@ -150,7 +148,6 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
   TempoCoachReply? _welcomeBrief;
   bool _loading = true;
   bool _hasInputText = false;
-  bool _inputFocused = false;
 
   String _activeSessionId = '';
   DateTime _activeSessionCreatedAt = DateTime.now();
@@ -163,7 +160,6 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
     super.initState();
     _startFreshSessionMeta();
     _inputCtrl.addListener(_onInputChanged);
-    _inputFocus.addListener(_onFocusChanged);
     if (widget.initialSnapshot != null) {
       _seedSnapshot(widget.initialSnapshot!);
       unawaited(_loadHistoryOnly());
@@ -175,7 +171,6 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
   @override
   void dispose() {
     _inputCtrl.removeListener(_onInputChanged);
-    _inputFocus.removeListener(_onFocusChanged);
     _inputCtrl.dispose();
     _scrollCtrl.dispose();
     _inputFocus.dispose();
@@ -193,12 +188,6 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
     final hasText = _inputCtrl.text.trim().isNotEmpty;
     if (hasText != _hasInputText && mounted) {
       setState(() => _hasInputText = hasText);
-    }
-  }
-
-  void _onFocusChanged() {
-    if (_inputFocus.hasFocus != _inputFocused && mounted) {
-      setState(() => _inputFocused = _inputFocus.hasFocus);
     }
   }
 
@@ -524,33 +513,17 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TempoJiggIcon(
-                  'message',
-                  variant: JiggIconVariant.solid,
-                  size: 18,
-                  color: c.accent,
-                  trigger: JiggIconTrigger.appear,
-                  fallbackIcon: Icons.chat_bubble_rounded,
-                ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    'Ask Tempo',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.35,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
+            child: Text(
+              'Ask Tempo',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.35,
+                color: c.textPrimary,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -561,28 +534,10 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
                 key: const ValueKey('ask_tempo_history_btn'),
                 size: 40,
                 tooltip: 'Chat history',
-                icon: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(
-                      Icons.history_rounded,
-                      size: 19,
-                      color: c.textPrimary,
-                    ),
-                    if (_history.isNotEmpty)
-                      Positioned(
-                        right: -2,
-                        top: -2,
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: c.accent,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                  ],
+                icon: Icon(
+                  Icons.history_rounded,
+                  size: 19,
+                  color: c.textPrimary,
                 ),
                 onPressed: _openHistorySheet,
               ),
@@ -629,16 +584,6 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
                 color: c.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Ask anything about your workouts, recovery, or nutrition.',
-              style: TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w400,
-                height: 1.42,
-                color: c.textSecondary,
-              ),
-            ),
             if (_history.isNotEmpty) ...[
               const SizedBox(height: 18),
               GestureDetector(
@@ -647,12 +592,11 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 11,
+                    vertical: 12,
                   ),
                   decoration: BoxDecoration(
                     color: c.card,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: c.cardBorder, width: 0.7),
                   ),
                   child: Row(
                     children: [
@@ -706,6 +650,14 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
   }
 
   Widget _buildQuickPrompts(AppColors c) {
+    final resumeTitle = _thread.isEmpty && _history.isNotEmpty
+        ? _history.first.title.trim().toLowerCase()
+        : null;
+    final visiblePresets = CoachPromptPreset.values
+        .where((p) =>
+            resumeTitle == null ||
+            p.prompt.trim().toLowerCase() != resumeTitle)
+        .toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: SizedBox(
@@ -715,10 +667,10 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
           scrollDirection: Axis.horizontal,
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: CoachPromptPreset.values.length,
+          itemCount: visiblePresets.length,
           separatorBuilder: (_, __) => const SizedBox(width: 8),
           itemBuilder: (ctx, idx) {
-            final preset = CoachPromptPreset.values[idx];
+            final preset = visiblePresets[idx];
             return GestureDetector(
               key: ValueKey('ask_tempo_preset_${preset.name}'),
               behavior: HitTestBehavior.opaque,
@@ -729,7 +681,6 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
                 decoration: BoxDecoration(
                   color: c.card,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: c.cardBorder, width: 0.7),
                 ),
                 alignment: Alignment.center,
                 child: Text(
@@ -752,21 +703,10 @@ class _AskTempoSheetBodyState extends State<AskTempoSheetBody> {
   Widget _buildComposer(AppColors c) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOutCubic,
+      child: Container(
         decoration: BoxDecoration(
-          color: _inputFocused ? c.card : c.card,
+          color: c.card,
           borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: _inputFocused
-                  ? c.accent.withValues(alpha: c.isDark ? 0.16 : 0.10)
-                  : c.shadow.withValues(alpha: c.isDark ? 0.22 : 0.05),
-              blurRadius: _inputFocused ? 14 : 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         padding: const EdgeInsets.fromLTRB(18, 5, 6, 5),
         child: Row(
@@ -903,106 +843,25 @@ class _UserPromptBubble extends StatelessWidget {
   }
 }
 
-/// Hairline-divided high-contrast metric strip used inside Ask Tempo replies
-/// and the welcome brief. Uses semantic dots + `c.textPrimary` tabular values
-/// so light-mode legibility stays >= 10:1.
+/// Hairline-divided high-contrast metric strip used inside Ask Tempo replies.
 class _CoachMetricStrip extends StatelessWidget {
   final List<CoachMetricChip> metrics;
 
   const _CoachMetricStrip({required this.metrics});
 
-  Color _dotColor(AppColors c, CoachMetricTone tone) {
-    return switch (tone) {
-      CoachMetricTone.accent => c.accent,
-      CoachMetricTone.positive => c.exerciseGreen,
-      CoachMetricTone.warning => c.moveRed,
-      CoachMetricTone.info => c.bodyCyan,
-      CoachMetricTone.neutral => c.textTertiary,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: c.card,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: c.cardBorder, width: 0.7),
-      ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (int i = 0; i < metrics.length; i++) ...[
-              if (i > 0)
-                VerticalDivider(
-                  width: 1,
-                  thickness: 0.7,
-                  indent: 10,
-                  endIndent: 10,
-                  color: c.divider,
-                ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 11,
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: _dotColor(c, metrics[i].tone),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              metrics[i].label.toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.55,
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          metrics[i].value,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.25,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: c.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+    return TempoHairlineStatGrid(
+      showTopHairline: true,
+      showBottomHairline: true,
+      cellPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      cells: [
+        for (final m in metrics)
+          TempoStatCell(
+            label: m.label,
+            value: m.value,
+          ),
+      ],
     );
   }
 }
@@ -1039,38 +898,17 @@ class _CoachReplyEditorial extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Attribution + Topic Eyebrow
-        Row(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: c.accentSoft,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              alignment: Alignment.center,
-              child: TempoJiggIcon(
-                'message',
-                variant: JiggIconVariant.solid,
-                size: 13.5,
-                color: c.accent,
-                fallbackIcon: Icons.chat_bubble_rounded,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              reply.topicLabel.toUpperCase(),
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.85,
-                color: c.textSecondary,
-              ),
-            ),
-          ],
+        // Topic Eyebrow
+        Text(
+          reply.topicLabel.toUpperCase(),
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.85,
+            color: c.textTertiary,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
 
         // Headline
         Text(
@@ -1102,79 +940,43 @@ class _CoachReplyEditorial extends StatelessWidget {
           _CoachMetricStrip(metrics: reply.metrics),
         ],
 
-        // Numbered Action Plan / Meal Recommendations Card
+        // Clean inline bullet list (no bordered card box or numbered circles)
         if (reply.tips.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: c.cardBorder, width: 0.7),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  reply.intentId == 'food_picks'
-                      ? 'RECOMMENDED PICKS'
-                      : 'ACTION PLAN',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.8,
-                    color: c.textTertiary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                for (int i = 0; i < reply.tips.length; i++) ...[
-                  if (i > 0)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (int i = 0; i < reply.tips.length; i++) ...[
+                if (i > 0) const SizedBox(height: 7),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Divider(
-                        height: 1,
-                        thickness: 0.6,
-                        color: c.divider,
-                      ),
-                    ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 20,
-                        height: 20,
-                        margin: const EdgeInsets.only(top: 1, right: 10),
+                      padding: const EdgeInsets.only(top: 7, right: 10),
+                      child: Container(
+                        width: 4.5,
+                        height: 4.5,
                         decoration: BoxDecoration(
-                          color: c.searchBg,
+                          color: c.textTertiary,
                           shape: BoxShape.circle,
                         ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '${i + 1}',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: c.textPrimary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        reply.tips[i],
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.45,
+                          fontWeight: FontWeight.w500,
+                          color: c.textPrimary,
                         ),
                       ),
-                      Expanded(
-                        child: Text(
-                          reply.tips[i],
-                          style: TextStyle(
-                            fontSize: 13.8,
-                            height: 1.42,
-                            fontWeight: FontWeight.w500,
-                            color: c.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
         ],
 
@@ -1421,31 +1223,22 @@ class _CoachHistorySheetState extends State<_CoachHistorySheet> {
             const SizedBox(height: 12),
             if (_sessions.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 28),
+                padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.history_rounded,
-                      size: 30,
+                      size: 28,
                       color: c.textTertiary,
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'No past chats yet',
+                      'No past chats',
                       style: TextStyle(
                         color: c.textPrimary,
                         fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Your Ask Tempo conversations are saved automatically on this device.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: c.textSecondary,
-                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -1471,7 +1264,7 @@ class _CoachHistorySheetState extends State<_CoachHistorySheet> {
                           Padding(
                             padding: EdgeInsets.fromLTRB(
                               4,
-                              i == 0 ? 0 : 12,
+                              i == 0 ? 0 : 14,
                               4,
                               6,
                             ),
@@ -1484,17 +1277,26 @@ class _CoachHistorySheetState extends State<_CoachHistorySheet> {
                                 letterSpacing: 0.8,
                               ),
                             ),
+                          )
+                        else
+                          Divider(
+                            height: 0.6,
+                            thickness: 0.6,
+                            indent: 4,
+                            endIndent: 4,
+                            color: c.divider,
                           ),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => widget.onSelectSession(s),
                           child: Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-                            decoration: BoxDecoration(
-                              color: isCurrent ? c.accentSoft : c.searchBg,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
+                            padding: const EdgeInsets.fromLTRB(8, 10, 0, 10),
+                            decoration: isCurrent
+                                ? BoxDecoration(
+                                    color: c.searchBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                  )
+                                : null,
                             child: Row(
                               children: [
                                 Expanded(
@@ -1509,12 +1311,12 @@ class _CoachHistorySheetState extends State<_CoachHistorySheet> {
                                         style: TextStyle(
                                           color: c.textPrimary,
                                           fontSize: 14.5,
-                                          fontWeight: FontWeight.w700,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                       const SizedBox(height: 3),
                                       Text(
-                                        '${s.previewText}  ·  ${_formatStamp(s.updatedAt)}',
+                                        '${s.previewText} · ${_formatStamp(s.updatedAt)}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
@@ -1533,8 +1335,8 @@ class _CoachHistorySheetState extends State<_CoachHistorySheet> {
                                   tooltip: 'Delete chat',
                                   visualDensity: VisualDensity.compact,
                                   icon: Icon(
-                                    CupertinoIcons.trash,
-                                    size: 16,
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
                                     color: c.textTertiary,
                                   ),
                                   onPressed: () => _deleteOne(s),

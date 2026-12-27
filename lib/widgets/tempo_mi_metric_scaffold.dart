@@ -223,8 +223,8 @@ class _TempoMiMetricScaffoldState extends State<TempoMiMetricScaffold> {
             // 1. Header: Back | Centered Title + Tappable Date Range | Actions
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: SizedBox(
-                height: 50,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 50),
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -689,19 +689,22 @@ class _TempoMiBarChartPainter extends CustomPainter {
       ..color = gridColor
       ..strokeWidth = 0.8;
 
-    final framePaint = Paint()
+    // Bottom baseline + 3 interior horizontal hairlines (zero 4-sided box outline)
+    final baselinePaint = Paint()
       ..color = frameColor
-      ..style = PaintingStyle.stroke
       ..strokeWidth = 0.8;
-
-    // Subtle outer plot border + 4 horizontal gridlines
-    canvas.drawRect(plotRect, framePaint);
 
     final range = math.max(0.0001, maxY - minY);
     for (int i = 0; i <= 4; i++) {
       final frac = i / 4.0;
       final y = plotRect.bottom - frac * plotRect.height;
-      if (i > 0 && i < 4) {
+      if (i == 0) {
+        canvas.drawLine(
+          Offset(plotRect.left, y),
+          Offset(plotRect.right, y),
+          baselinePaint,
+        );
+      } else if (i < 4) {
         canvas.drawLine(
           Offset(plotRect.left, y),
           Offset(plotRect.right, y),
@@ -839,12 +842,12 @@ class _TempoMiBarChartPainter extends CustomPainter {
         oldDelegate.plotLeft != plotLeft ||
         oldDelegate.yAxisWidth != yAxisWidth ||
         oldDelegate.gridColor != gridColor ||
+        oldDelegate.frameColor != frameColor ||
         oldDelegate.labelColor != labelColor;
   }
 }
 
-/// Mi Fitness Summary Card with colored circular eye badge, hairline divider,
-/// and 2-column tabular metric grid.
+/// Summary Card with clean title, hairline divider, and 2-column tabular grid.
 class TempoMiSummaryCard extends StatelessWidget {
   final String title;
   final Color accentColor;
@@ -871,36 +874,16 @@ class TempoMiSummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: accentColor,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.visibility_rounded,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.25,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 16.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.25,
+            ),
           ),
           const SizedBox(height: 14),
           Divider(height: 1, thickness: 0.7, color: c.divider),
@@ -1064,8 +1047,7 @@ class TempoMiAboutLinkCard extends StatelessWidget {
   }
 }
 
-/// Mi Fitness Data Source card showing overlapping circles icon, aggregation
-/// note, hairline divider, and device source row.
+/// Compact single-row Data Source card (`Data source` left, device label right).
 class TempoMiDataSourceCard extends StatelessWidget {
   final Color accentColor;
   final String deviceLabel;
@@ -1080,119 +1062,32 @@ class TempoMiDataSourceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     return AppleCard(
-      borderRadius: 22,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      borderRadius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: accentColor,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: SizedBox(
-                    width: 18,
-                    height: 12,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Positioned(
-                          left: 1,
-                          child: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.72),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          right: 1,
-                          child: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Data source',
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'The data in the chart are obtained by aggregation and calculation of data from the following sources',
-                      style: TextStyle(
-                        color: c.textTertiary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w400,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            'Data source',
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
           ),
-          const SizedBox(height: 14),
-          Divider(height: 1, thickness: 0.7, color: c.divider),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: c.isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : Colors.black.withValues(alpha: 0.06),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.smartphone_rounded,
-                  size: 18,
-                  color: c.textPrimary,
-                ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              deviceLabel,
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: c.textSecondary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  deviceLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),

@@ -723,12 +723,12 @@ class HealthTrendEngine {
         status = TrendStatus.positive;
         headline = 'Weekly training volume increased.';
         narrative =
-            'Over the past ${recentWeeks.length} weeks you averaged ${recentAvg.toStringAsFixed(1)} workouts/week, up from ${baseAvg.toStringAsFixed(1)}.';
+            'Over the past ${recentWeeks.length} ${recentWeeks.length == 1 ? 'week' : 'weeks'} you averaged ${recentAvg.toStringAsFixed(1)} workouts/week, up from ${baseAvg.toStringAsFixed(1)}.';
       } else if (baseAvg > 0 && deltaPct <= -20.0 && baseAvg - recentAvg >= 0.5) {
         status = TrendStatus.attention;
         headline = 'Weekly training volume slowed down.';
         narrative =
-            'Over the past ${recentWeeks.length} weeks you averaged ${recentAvg.toStringAsFixed(1)} workouts/week, down from ${baseAvg.toStringAsFixed(1)}.';
+            'Over the past ${recentWeeks.length} ${recentWeeks.length == 1 ? 'week' : 'weeks'} you averaged ${recentAvg.toStringAsFixed(1)} workouts/week, down from ${baseAvg.toStringAsFixed(1)}.';
       } else {
         status = TrendStatus.neutral;
         headline = 'Weekly training volume stayed consistent.';
@@ -802,10 +802,10 @@ class HealthTrendEngine {
     final baseStr = metric.formatValue(baseAvg, weightUnit: weightUnit);
     final recStr = metric.formatValue(recentAvg, weightUnit: weightUnit);
     final windowPhrase = isWeeklyTerm
-        ? 'Over the past $recentWeeks weeks'
+        ? 'Over the past $recentWeeks ${recentWeeks == 1 ? 'week' : 'weeks'}'
         : 'Over the past $recentDays days';
     final priorPhrase = isWeeklyTerm
-        ? 'the previous $baseWeeks weeks'
+        ? 'the previous $baseWeeks ${baseWeeks == 1 ? 'week' : 'weeks'}'
         : 'the prior $baseDays days';
 
     switch (metric) {

@@ -1,7 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:jiggicons/jiggicons.dart';
 import 'package:provider/provider.dart';
 
 import '../services/animation_speed_service.dart';
@@ -11,7 +10,7 @@ import '../theme/theme_provider.dart';
 import '../widgets/bitchord_segmented_slider.dart';
 import '../widgets/hyperos_dropdown_menu.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/tempo_jigg_icon.dart';
+import '../widgets/tempo_liquid_switch.dart';
 import '../widgets/tempo_sliver_header.dart';
 
 /// Streamlined Appearance settings screen with Theme selector, fitness-named
@@ -27,19 +26,11 @@ class AppearanceSettingsScreen extends StatefulWidget {
 
 class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
   final GlobalKey _animSpeedRowKey = GlobalKey();
-  final JiggIconController _animSpeedJiggController = JiggIconController();
   bool _animSpeedMenuOpen = false;
-
-  @override
-  void dispose() {
-    _animSpeedJiggController.dispose();
-    super.dispose();
-  }
 
   Future<void> _openAnimationSpeedMenu() async {
     final speedService = TempoAnimationSpeedService.instance;
     HapticFeedback.selectionClick();
-    _animSpeedJiggController.play();
     setState(() => _animSpeedMenuOpen = true);
     final picked = await showHyperOsDropdownMenu<TempoAnimationSpeed>(
       context: context,
@@ -91,7 +82,12 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                 showBackButton: true,
               ),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(18, 6, 18, 48),
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  6,
+                  18,
+                  MediaQuery.paddingOf(context).bottom + 28,
+                ),
                 sliver: SliverList.list(
                   children: [
                     // 1. Theme (System | Light | Dark)
@@ -103,9 +99,13 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         children: [
                           Row(
                             children: [
-                              _badge(
-                                CupertinoIcons.circle_lefthalf_fill,
-                                const Color(0xFF7A6FF0),
+                              SizedBox(
+                                width: 22,
+                                child: Icon(
+                                  Icons.contrast_rounded,
+                                  color: c.iconSecondary,
+                                  size: 20,
+                                ),
                               ),
                               const SizedBox(width: 14),
                               Expanded(
@@ -153,9 +153,13 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         children: [
                           Row(
                             children: [
-                              _badge(
-                                CupertinoIcons.gauge,
-                                c.accent,
+                              SizedBox(
+                                width: 22,
+                                child: Icon(
+                                  Icons.tune_rounded,
+                                  color: c.iconSecondary,
+                                  size: 20,
+                                ),
                               ),
                               const SizedBox(width: 14),
                               Expanded(
@@ -169,22 +173,12 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                                 ),
                               ),
                               if (activePreset == null)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 3.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.searchBg,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    'Custom',
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                Text(
+                                  'Custom',
+                                  style: TextStyle(
+                                    color: c.textTertiary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                             ],
@@ -203,7 +197,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                     ),
                     const SizedBox(height: 14),
 
-                    // 3. Clean Single-Line Feature Controls (Zero Subheadings)
+                    // 3. Clean Single-Line Feature Controls (Calm Monochrome)
                     _groupedCard(
                       c: c,
                       children: [
@@ -213,8 +207,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         ),
                         _toggleRow(
                           c: c,
-                          icon: CupertinoIcons.bolt_slash_fill,
-                          badgeColor: const Color(0xFFFF9F0A),
+                          icon: Icons.motion_photos_off_outlined,
                           title: 'Reduce animation',
                           value: settings.reduceAnimation,
                           onChanged: (v) {
@@ -224,8 +217,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         ),
                         _toggleRow(
                           c: c,
-                          icon: CupertinoIcons.drop_triangle,
-                          badgeColor: const Color(0xFF56B7FF),
+                          icon: Icons.blur_off_rounded,
                           title: 'Reduce Dynamic Blur',
                           value: settings.reduceDynamicBlur,
                           onChanged: (v) {
@@ -235,8 +227,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         ),
                         _toggleRow(
                           c: c,
-                          icon: CupertinoIcons.sparkles,
-                          badgeColor: c.accent,
+                          icon: Icons.auto_awesome_outlined,
                           title: 'Liquid Glass',
                           value: settings.liquidGlass,
                           enabled: !settings.reduceDynamicBlur,
@@ -247,8 +238,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         ),
                         _toggleRow(
                           c: c,
-                          icon: CupertinoIcons.speedometer,
-                          badgeColor: const Color(0xFF34C759),
+                          icon: Icons.speed_rounded,
                           title: 'Better Performance for Glass',
                           value: settings.betterGlassPerformance,
                           enabled: glassSubEnabled,
@@ -259,8 +249,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         ),
                         _toggleRow(
                           c: c,
-                          icon: CupertinoIcons.layers_alt_fill,
-                          badgeColor: const Color(0xFF6B63F6),
+                          icon: Icons.layers_outlined,
                           title: 'Progressive Blur',
                           value: settings.progressiveBlur,
                           enabled: glassSubEnabled,
@@ -271,8 +260,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         ),
                         _toggleRow(
                           c: c,
-                          icon: CupertinoIcons.wand_stars,
-                          badgeColor: const Color(0xFF28D7FF),
+                          icon: Icons.waves_rounded,
                           title: 'Dither waves',
                           value: settings.ditherWaves,
                           enabled: !settings.reduceAnimation,
@@ -298,8 +286,10 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     required TempoGraphicsPreset? activePreset,
     required ValueChanged<TempoGraphicsPreset> onSelected,
   }) {
+    final thumbColor =
+        c.isDark ? Colors.white.withValues(alpha: 0.14) : Colors.white;
     return Container(
-      height: 40,
+      height: 38,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.searchBg,
@@ -318,17 +308,26 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                 curve: Curves.easeOutCubic,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected ? c.accent : Colors.transparent,
+                  color: selected ? thumbColor : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
+                  boxShadow: selected && !c.isDark
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 6,
+                            offset: const Offset(0, 1.5),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: Text(
                   preset.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: selected ? Colors.white : c.textSecondary,
+                    color: selected ? c.textPrimary : c.textSecondary,
                     fontSize: 13,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -362,27 +361,16 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 13,
+                  vertical: 14,
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Center(
-                        child: TempoJiggIcon(
-                          'flash',
-                          variant: JiggIconVariant.solid,
-                          color: Colors.white,
-                          size: 16,
-                          controller: _animSpeedJiggController,
-                          trigger: JiggIconTrigger.none,
-                          fallbackIcon: CupertinoIcons.speedometer,
-                        ),
+                    SizedBox(
+                      width: 22,
+                      child: Icon(
+                        Icons.bolt_rounded,
+                        color: c.iconSecondary,
+                        size: 20,
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -391,7 +379,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                         'Animation speed',
                         style: TextStyle(
                           color: c.textPrimary,
-                          fontSize: 15.5,
+                          fontSize: 15,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -408,7 +396,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                             currentSpeed.label,
                             style: TextStyle(
                               color: c.textSecondary,
-                              fontSize: 14.5,
+                              fontSize: 14,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -431,15 +419,6 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
     );
   }
 
-  Widget _badge(IconData icon, Color color) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: Icon(icon, color: Colors.white, size: 16),
-    );
-  }
-
   Widget _groupedCard({
     required AppColors c,
     required List<Widget> children,
@@ -451,7 +430,7 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
           Divider(
             height: 0.6,
             thickness: 0.6,
-            indent: 62,
+            indent: 52,
             endIndent: 16,
             color: c.divider,
           ),
@@ -475,40 +454,45 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
   Widget _toggleRow({
     required AppColors c,
     required IconData icon,
-    required Color badgeColor,
     required String title,
     required bool value,
     required ValueChanged<bool> onChanged,
     bool enabled = true,
   }) {
-    return Opacity(
-      opacity: enabled ? 1.0 : 0.45,
-      child: InkWell(
-        onTap: enabled ? () => onChanged(!value) : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10.5),
-          child: Row(
-            children: [
-              _badge(icon, badgeColor),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w500,
-                  ),
+    final dim = enabled ? 1.0 : 0.45;
+    return InkWell(
+      onTap: enabled ? () => onChanged(!value) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6.5),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 22,
+              child: Icon(
+                icon,
+                color: c.iconSecondary.withValues(alpha: dim),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: c.textPrimary.withValues(alpha: dim),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-              const SizedBox(width: 10),
-              CupertinoSwitch(
-                activeTrackColor: c.accent,
-                value: value,
-                onChanged: enabled ? onChanged : null,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            TempoLiquidSwitch(
+              activeTrackColor: c.accent,
+              value: value,
+              onChanged: enabled ? onChanged : null,
+              semanticsLabel: title,
+            ),
+          ],
         ),
       ),
     );

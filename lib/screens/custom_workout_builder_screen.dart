@@ -423,7 +423,7 @@ class _CustomWorkoutBuilderScreenState
             20,
             6,
             20,
-            bottomPad + insetBottom + 20,
+            (insetBottom > 0 ? insetBottom : bottomPad) + 20,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -598,17 +598,6 @@ class _CustomWorkoutBuilderScreenState
                 title:
                     widget.existing == null ? 'Custom Workout' : 'Edit Workout',
                 showBackButton: true,
-                actions: [
-                  TempoHeaderAction(
-                    tooltip: 'Save',
-                    onPressed: _saving ? () {} : _saveRoutine,
-                    icon: Icon(
-                      CupertinoIcons.checkmark_alt,
-                      size: 22,
-                      color: c.accent,
-                    ),
-                  ),
-                ],
               ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
@@ -722,7 +711,7 @@ class _CustomWorkoutBuilderScreenState
                       ),
                       const SizedBox(height: 8),
                       SizedBox(
-                        height: 32,
+                        height: 36,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _selected.length,
@@ -733,16 +722,12 @@ class _CustomWorkoutBuilderScreenState
                               onTap: () => _toggleExercise(ex),
                               child: Container(
                                 padding: const EdgeInsets.only(
-                                  left: 11,
-                                  right: 8,
+                                  left: 12,
+                                  right: 9,
                                 ),
                                 decoration: BoxDecoration(
                                   color: c.accentSoft,
                                   borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: c.accent.withValues(alpha: 0.35),
-                                    width: 0.8,
-                                  ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -753,7 +738,7 @@ class _CustomWorkoutBuilderScreenState
                                         color: c.isDark
                                             ? c.accent
                                             : c.textPrimary,
-                                        fontSize: 12,
+                                        fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -785,12 +770,6 @@ class _CustomWorkoutBuilderScreenState
                             decoration: BoxDecoration(
                               color: c.searchBg,
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: _searchFocused
-                                    ? c.accent.withValues(alpha: 0.55)
-                                    : c.cardBorder,
-                                width: _searchFocused ? 1.1 : 0.9,
-                              ),
                             ),
                             child: TextField(
                               key: const ValueKey('builder_exercise_search'),
@@ -852,14 +831,10 @@ class _CustomWorkoutBuilderScreenState
                                   horizontal: equipFiltered ? 12 : 13,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: equipFiltered ? c.accentSoft : c.card,
+                                  color: equipFiltered
+                                      ? c.accentSoft
+                                      : c.searchBg,
                                   borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: equipFiltered
-                                        ? c.accent
-                                        : c.cardBorder,
-                                    width: 0.9,
-                                  ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -1084,30 +1059,7 @@ class _CustomWorkoutBuilderScreenState
                                             ],
                                           ),
                                         ),
-                                        if (entry != null)
-                                          IconButton(
-                                            tooltip: isExpanded
-                                                ? 'Hide form preview'
-                                                : 'Preview form',
-                                            constraints: const BoxConstraints(
-                                              minWidth: 38,
-                                              minHeight: 38,
-                                            ),
-                                            padding: EdgeInsets.zero,
-                                            onPressed: () =>
-                                                _toggleInlinePreview(item.key),
-                                            icon: Icon(
-                                              isExpanded
-                                                  ? Icons.expand_less_rounded
-                                                  : Icons
-                                                      .play_circle_outline_rounded,
-                                              size: 20,
-                                              color: isExpanded
-                                                  ? c.accent
-                                                  : c.iconSecondary,
-                                            ),
-                                          ),
-                                        const SizedBox(width: 4),
+                                        const SizedBox(width: 8),
                                         AnimatedContainer(
                                           duration:
                                               const Duration(milliseconds: 160),
@@ -1243,10 +1195,6 @@ class _CompactMetaSelector extends StatelessWidget {
         decoration: BoxDecoration(
           color: active ? c.accentSoft : c.searchBg,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active ? c.accent.withValues(alpha: 0.35) : c.cardBorder,
-            width: 0.8,
-          ),
         ),
         child: Row(
           children: [

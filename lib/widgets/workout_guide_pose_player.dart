@@ -42,12 +42,6 @@ class WorkoutGuideThumbnail extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: highlighted
-              ? c.accent.withValues(alpha: c.isDark ? 0.55 : 0.45)
-              : c.cardBorder,
-          width: highlighted ? 1.1 : 0.8,
-        ),
       ),
       child: Image.asset(
         entry.thumbnailAssetPath,
@@ -80,6 +74,8 @@ class WorkoutGuidePosePlayer extends StatefulWidget {
   final bool compact;
   final bool autoPlay;
   final bool showMetaPills;
+  final bool showBorder;
+  final bool elevated;
   final double? height;
 
   /// Optional pill action button (e.g., to switch back to MP4 video if available).
@@ -94,6 +90,8 @@ class WorkoutGuidePosePlayer extends StatefulWidget {
     this.compact = false,
     this.autoPlay = true,
     this.showMetaPills = true,
+    this.showBorder = false,
+    this.elevated = false,
     this.height,
     this.secondaryActionLabel,
     this.secondaryActionIcon,
@@ -207,7 +205,7 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final stageBg = c.isDark ? const Color(0xFF15161A) : c.cardAlt;
+    final stageBg = c.cardAlt;
     final figureColor = c.textPrimary;
     final aspect = widget.compact ? 2.15 : (16 / 10);
 
@@ -215,16 +213,18 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
       decoration: BoxDecoration(
         color: stageBg,
         borderRadius: BorderRadius.circular(widget.borderRadius),
-        border: Border.all(color: c.cardBorder, width: 0.9),
-        boxShadow: c.isDark
-            ? null
-            : [
+        border: widget.showBorder
+            ? Border.all(color: c.cardBorder, width: 0.9)
+            : null,
+        boxShadow: (widget.elevated && !c.isDark)
+            ? [
                 BoxShadow(
                   color: c.shadow,
                   blurRadius: 16,
                   offset: const Offset(0, 6),
                 ),
-              ],
+              ]
+            : null,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(widget.borderRadius),
@@ -258,25 +258,6 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
     return Stack(
             fit: StackFit.expand,
             children: [
-              // Subtle studio radial vignette behind the monochrome pose
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.center,
-                    radius: 0.95,
-                    colors: c.isDark
-                        ? [
-                            Colors.white.withValues(alpha: 0.045),
-                            Colors.transparent,
-                          ]
-                        : [
-                            Colors.white.withValues(alpha: 0.92),
-                            c.searchBg.withValues(alpha: 0.45),
-                          ],
-                  ),
-                ),
-              ),
-
               // Tappable 3-frame animated pose canvas
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -335,10 +316,6 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
                                 alpha: c.isDark ? 0.86 : 0.90,
                               ),
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: c.cardBorder,
-                                width: 0.8,
-                              ),
                             ),
                             child: Text(
                               '${widget.entry.primaryMuscle} · ${widget.entry.equipment}',
@@ -368,10 +345,6 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
                                 alpha: c.isDark ? 0.86 : 0.92,
                               ),
                               borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: c.cardBorder,
-                                width: 0.8,
-                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -417,7 +390,6 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
                       decoration: BoxDecoration(
                         color: c.card.withValues(alpha: c.isDark ? 0.84 : 0.90),
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: c.cardBorder, width: 0.7),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -446,18 +418,6 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
                                 ),
                               ),
                             ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '$_activeFrame/3',
-                            style: TextStyle(
-                              color: c.textSecondary,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -471,7 +431,6 @@ class _WorkoutGuidePosePlayerState extends State<WorkoutGuidePosePlayer> {
                           color:
                               c.card.withValues(alpha: c.isDark ? 0.84 : 0.90),
                           borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: c.cardBorder, width: 0.7),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,

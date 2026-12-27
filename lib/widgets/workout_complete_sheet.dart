@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_colors.dart';
@@ -88,50 +89,42 @@ class _WorkoutCompleteSheetBodyState extends State<_WorkoutCompleteSheetBody> {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final bottomPad = MediaQuery.paddingOf(context).bottom;
+    final metaParts = <String>[
+      if (widget.prCount > 0)
+        widget.prCount == 1 ? '1 PR' : '${widget.prCount} PRs',
+      if (widget.setsLoggedCount > 0)
+        widget.setsLoggedCount == 1
+            ? '1 set logged'
+            : '${widget.setsLoggedCount} sets logged',
+    ];
 
     return TempoDitherWaveCard(
       controller: _waveController,
       borderRadius: 28,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(22, 12, 22, bottomPad + 24),
+        padding: EdgeInsets.fromLTRB(22, 14, 22, bottomPad + 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: SizedBox(
-                width: 140,
-                height: 82,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Positioned.fill(
-                      child: TempoSubtleHalftoneOverlay(
-                        cellSize: 8.0,
-                        dotRadius: 1.0,
-                        opacity: 0.95,
-                      ),
-                    ),
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF34C759).withValues(
-                          alpha: c.isDark ? 0.22 : 0.14,
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.checkmark_seal_fill,
-                        color: Color(0xFF34C759),
-                        size: 32,
-                      ),
-                    ),
-                  ],
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: c.exerciseGreen.withValues(
+                    alpha: c.isDark ? 0.20 : 0.14,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check_rounded,
+                  color: c.exerciseGreen,
+                  size: 26,
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Text(
               'Workout Complete',
               textAlign: TextAlign.center,
@@ -174,45 +167,17 @@ class _WorkoutCompleteSheetBodyState extends State<_WorkoutCompleteSheetBody> {
                 ),
               ],
             ),
-            if (widget.setsLoggedCount > 0 || widget.prCount > 0) ...[
+            if (metaParts.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  if (widget.prCount > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        widget.prCount == 1
-                            ? '1 New Personal Record'
-                            : '${widget.prCount} New Personal Records',
-                        style: const TextStyle(
-                          color: Color(0xFFFFFFFF),
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  if (widget.setsLoggedCount > 0)
-                    TempoInvertedPill(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      label: widget.setsLoggedCount == 1
-                          ? '1 exercise set log saved'
-                          : '${widget.setsLoggedCount} exercise set logs saved',
-                    ),
-                ],
+              Text(
+                metaParts.join(' · '),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: c.textSecondary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ],
             const SizedBox(height: 22),
@@ -221,36 +186,33 @@ class _WorkoutCompleteSheetBodyState extends State<_WorkoutCompleteSheetBody> {
               children: [
                 Expanded(
                   flex: 2,
-                  child: GestureDetector(
-                    onTap: () {
+                  child: TempoBouncyButton(
+                    height: 52,
+                    backgroundColor: c.searchBg,
+                    foregroundColor: c.textPrimary,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    onPressed: () {
                       HapticFeedback.selectionClick();
                       Navigator.of(context).pop(true);
                     },
-                    child: Container(
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: c.searchBg,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            CupertinoIcons.share,
-                            size: 17,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          CupertinoIcons.share,
+                          size: 17,
+                          color: c.textPrimary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Share',
+                          style: TextStyle(
                             color: c.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Share',
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -9,37 +9,38 @@ import '../services/animation_speed_service.dart';
 import '../services/appearance_service.dart';
 import '../services/muscle_recovery_service.dart';
 import '../theme/app_colors.dart';
+import 'anatomy_3d_viewer.dart';
 import 'liquid_glass_surface.dart';
 
-/// Camera target for zooming directly onto a specific anatomical muscle group
-/// on Tempo's Nano Banana 3D anatomy figure.
-class _MuscleFocusTarget {
-  final double yawDeg; // 0 = Front, 180 = Back
+/// Calibrated 3D camera orbit target for inspecting a specific muscle group
+/// on Tempo's real-time sculpted 3D anatomy model.
+class _MuscleCameraTarget {
+  final double yawDeg;
+  final double pitchDeg;
   final double zoom;
 
-  /// Normalized focal point `(nx, ny)` inside the `600×900` figure canvas.
-  final Offset focalNormalized;
+  /// Normalized vertical focus center (`+1.0` = head, `-1.0` = feet).
+  final double focusY;
 
-  const _MuscleFocusTarget({
+  const _MuscleCameraTarget({
     required this.yawDeg,
+    required this.pitchDeg,
     required this.zoom,
-    required this.focalNormalized,
+    required this.focusY,
   });
 }
 
-/// Interactive Nano Banana 3D Muscle Recovery card for Tempo's
-/// Progress → Recovery tab.
+/// Minimal, borderless 3D Muscle Recovery section for Tempo's Progress → Recovery tab.
 ///
-/// Features:
-/// - **8-angle 360° Nano Banana 3D turntable** with inertial spin, smoothstep
-///   cross-angle blending, subtle micro-perspective, and modulated per-muscle
-///   front/back recovery overlays.
-/// - **Readiness distribution bar** summarizing Ready / Recovering / Fatigued
-///   muscle groups at a glance.
-/// - **Tempo capsule pill muscle focus selector**: tapping any pill spins the
-///   3D figure smoothly to its canonical view and zooms onto that region.
-/// - **Pinch-to-zoom (`1.0×` – `2.8×`)**, pan, double-tap zoom, and tap-on-body
-///   inspection in both Light Mode and Dark Mode.
+/// Design discipline:
+/// - **Zero boilerplate & zero duplication**: no redundant section header,
+///   no duplicate pill rail, no summary stat box repeating the list below,
+///   and no decorative progress bars or glow/halftone backdrops.
+/// - **Sculptural 3D hero**: the 120Hz Impeller 3D human anatomy figure floats
+///   directly on the page canvas with 360° yaw + pitch orbit drag, inertia,
+///   pinch-to-zoom, and exact 3D muscle tap hit-testing.
+/// - **Earned color**: pure studio clay when fresh; semantic color appears only
+///   for muscles that are recovering/fatigued or actively focused by the user.
 class MuscleRecoveryCard extends StatefulWidget {
   final MuscleRecoveryReport report;
 
@@ -55,11 +56,14 @@ class MuscleRecoveryCard extends StatefulWidget {
 class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
     with TickerProviderStateMixin {
   static const double _minZoom = 1.0;
-  static const double _maxZoom = 2.8;
-  static const double _figureAspect = 600.0 / 900.0;
+  static const double _maxZoom = 2.4;
+  static const double _minPitchDeg = -20.0;
+  static const double _maxPitchDeg = 24.0;
+  static const double _defaultYawDeg = 14.0;
+  static const double _defaultBackYawDeg = 166.0;
+  static const double _defaultPitchDeg = 6.0;
 
-  /// Ordered all-11 muscle pills so every body part is always 1 tap away.
-  static const List<MuscleGroup> _allMuscleButtons = [
+  static const List<MuscleGroup> _canonicalMuscles = [
     MuscleGroup.chest,
     MuscleGroup.shoulders,
     MuscleGroup.biceps,
@@ -73,82 +77,92 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
     MuscleGroup.calves,
   ];
 
-  /// Exact zoom & focal point calibration on the `600×900` Nano Banana renders.
-  static const Map<MuscleGroup, _MuscleFocusTarget> _muscleTargets = {
-    MuscleGroup.chest: _MuscleFocusTarget(
-      yawDeg: 0.0,
-      zoom: 2.25,
-      focalNormalized: Offset(0.50, 0.265),
-    ),
-    MuscleGroup.shoulders: _MuscleFocusTarget(
-      yawDeg: 0.0,
-      zoom: 2.20,
-      focalNormalized: Offset(0.50, 0.250),
-    ),
-    MuscleGroup.biceps: _MuscleFocusTarget(
-      yawDeg: 0.0,
-      zoom: 2.20,
-      focalNormalized: Offset(0.50, 0.340),
-    ),
-    MuscleGroup.abs: _MuscleFocusTarget(
-      yawDeg: 0.0,
-      zoom: 2.25,
-      focalNormalized: Offset(0.50, 0.395),
-    ),
-    MuscleGroup.forearms: _MuscleFocusTarget(
-      yawDeg: 0.0,
-      zoom: 2.05,
-      focalNormalized: Offset(0.50, 0.445),
-    ),
-    MuscleGroup.quads: _MuscleFocusTarget(
-      yawDeg: 0.0,
-      zoom: 2.15,
-      focalNormalized: Offset(0.50, 0.595),
-    ),
-    MuscleGroup.back: _MuscleFocusTarget(
-      yawDeg: 180.0,
+  /// Subtle 3/4 angles reveal 3D anatomical contour depth on focus.
+  static const Map<MuscleGroup, _MuscleCameraTarget> _muscleTargets = {
+    MuscleGroup.chest: _MuscleCameraTarget(
+      yawDeg: 10.0,
+      pitchDeg: 8.0,
       zoom: 2.10,
-      focalNormalized: Offset(0.50, 0.310),
+      focusY: 0.49,
     ),
-    MuscleGroup.triceps: _MuscleFocusTarget(
-      yawDeg: 180.0,
-      zoom: 2.20,
-      focalNormalized: Offset(0.50, 0.335),
+    MuscleGroup.shoulders: _MuscleCameraTarget(
+      yawDeg: 34.0,
+      pitchDeg: 10.0,
+      zoom: 2.05,
+      focusY: 0.54,
     ),
-    MuscleGroup.glutes: _MuscleFocusTarget(
-      yawDeg: 180.0,
-      zoom: 2.30,
-      focalNormalized: Offset(0.50, 0.495),
+    MuscleGroup.biceps: _MuscleCameraTarget(
+      yawDeg: 24.0,
+      pitchDeg: 6.0,
+      zoom: 2.05,
+      focusY: 0.36,
     ),
-    MuscleGroup.hamstrings: _MuscleFocusTarget(
-      yawDeg: 180.0,
-      zoom: 2.20,
-      focalNormalized: Offset(0.50, 0.625),
+    MuscleGroup.abs: _MuscleCameraTarget(
+      yawDeg: -8.0,
+      pitchDeg: 6.0,
+      zoom: 2.10,
+      focusY: 0.25,
     ),
-    MuscleGroup.calves: _MuscleFocusTarget(
-      yawDeg: 180.0,
-      zoom: 2.25,
-      focalNormalized: Offset(0.50, 0.800),
+    MuscleGroup.forearms: _MuscleCameraTarget(
+      yawDeg: 28.0,
+      pitchDeg: 4.0,
+      zoom: 1.95,
+      focusY: 0.18,
+    ),
+    MuscleGroup.quads: _MuscleCameraTarget(
+      yawDeg: 14.0,
+      pitchDeg: 4.0,
+      zoom: 2.00,
+      focusY: -0.26,
+    ),
+    MuscleGroup.back: _MuscleCameraTarget(
+      yawDeg: 172.0,
+      pitchDeg: 8.0,
+      zoom: 2.00,
+      focusY: 0.42,
+    ),
+    MuscleGroup.triceps: _MuscleCameraTarget(
+      yawDeg: 152.0,
+      pitchDeg: 6.0,
+      zoom: 2.05,
+      focusY: 0.36,
+    ),
+    MuscleGroup.glutes: _MuscleCameraTarget(
+      yawDeg: 158.0,
+      pitchDeg: 4.0,
+      zoom: 2.10,
+      focusY: -0.02,
+    ),
+    MuscleGroup.hamstrings: _MuscleCameraTarget(
+      yawDeg: 162.0,
+      pitchDeg: 2.0,
+      zoom: 2.00,
+      focusY: -0.30,
+    ),
+    MuscleGroup.calves: _MuscleCameraTarget(
+      yawDeg: 156.0,
+      pitchDeg: -4.0,
+      zoom: 2.10,
+      focusY: -0.64,
     ),
   };
 
-  MuscleGroup _selectedGroup = MuscleGroup.chest;
-  MuscleGroup? _zoomedMuscle;
-  bool _precached = false;
+  late final AnatomyCameraController _camera;
+  TempoAnatomy3DEngine? _engine;
 
-  // Continuous 360° turntable angle in degrees (0 = Front, 180 = Back)
-  double _yawDeg = 0.0;
-  double _zoom = 1.0;
-  Offset _pan = Offset.zero;
-  Size _stageSize = const Size(300, 336);
+  /// Null when viewing the full body at rest; non-null when the user explicitly
+  /// selects or taps a muscle to inspect it in 3D.
+  MuscleGroup? _focusedMuscle;
+  Size _stageSize = const Size(340, 396);
 
-  late final AnimationController _cameraController;
+  late final AnimationController _cameraAnimController;
   late final AnimationController _inertiaController;
   Animation<double>? _yawAnim;
+  Animation<double>? _pitchAnim;
   Animation<double>? _zoomAnim;
   Animation<Offset>? _panAnim;
 
-  // Raw multi-touch pinch tracking (never fights parent vertical scroll)
+  // Raw multi-touch pinch tracking (isolated from single-finger 3D orbit)
   final Map<int, Offset> _pointers = <int, Offset>{};
   double? _pinchStartDistance;
   double _pinchStartZoom = 1.0;
@@ -158,58 +172,49 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
   @override
   void initState() {
     super.initState();
-    _selectedGroup = widget.report.fatiguedGroups.isNotEmpty
+    final firstFatigued = widget.report.fatiguedGroups.isNotEmpty
         ? widget.report.fatiguedGroups.first
-        : MuscleGroup.chest;
-    _yawDeg = _muscleTargets[_selectedGroup]?.yawDeg ?? 0.0;
+        : null;
+    final startTarget =
+        firstFatigued != null ? _muscleTargets[firstFatigued] : null;
+    final startBack = startTarget != null &&
+        startTarget.yawDeg > 90.0 &&
+        startTarget.yawDeg < 270.0;
 
-    _cameraController = AnimationController(
+    _camera = AnatomyCameraController(
+      yawDeg: startBack ? _defaultBackYawDeg : _defaultYawDeg,
+      pitchDeg: _defaultPitchDeg,
+    );
+
+    _cameraAnimController = AnimationController(
       vsync: this,
       duration: TempoAnimationSpeedService.instance.scale(
         const Duration(milliseconds: 420),
       ),
     )..addListener(() {
-        setState(() {
-          if (_yawAnim != null) _yawDeg = _yawAnim!.value;
-          if (_zoomAnim != null) _zoom = _zoomAnim!.value;
-          if (_panAnim != null) _pan = _panAnim!.value;
-        });
+        _camera.setPose(
+          yawDeg: _yawAnim?.value,
+          pitchDeg: _pitchAnim?.value,
+          zoom: _zoomAnim?.value,
+          pan: _panAnim?.value,
+        );
       });
 
     _inertiaController = AnimationController.unbounded(vsync: this)
       ..addListener(() {
-        setState(() {
-          _yawDeg = _inertiaController.value;
-        });
+        _camera.setPose(yawDeg: _inertiaController.value);
       });
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_precached) {
-      _precached = true;
-      for (final asset in _NanoBananaTurntable.allAssets) {
-        precacheImage(AssetImage(asset), context);
-      }
-    }
-  }
-
-  @override
   void dispose() {
-    _cameraController.dispose();
+    _cameraAnimController.dispose();
     _inertiaController.dispose();
+    _camera.dispose();
     super.dispose();
   }
 
-  double get _normalizedYawDeg => ((_yawDeg % 360.0) + 360.0) % 360.0;
-
-  bool get _isBackFacing {
-    final a = _normalizedYawDeg;
-    return a > 90.0 && a < 270.0;
-  }
-
-  bool get _isZoomed => _zoom > 1.06;
+  bool get _isZoomed => _camera.zoom > 1.06;
 
   bool get _reduceMotion =>
       TempoAppearanceService.instance.reduceAnimation ||
@@ -217,24 +222,39 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
 
   Offset _clampPan(Offset pan, double zoom) {
     if (zoom <= 1.001) return Offset.zero;
-    final maxDx = (_stageSize.width * (zoom - 1.0) * 0.52).clamp(0.0, 420.0);
-    final maxDy = (_stageSize.height * (zoom - 1.0) * 0.54).clamp(0.0, 520.0);
+    final maxDx = (_stageSize.width * (zoom - 1.0) * 0.42).clamp(0.0, 280.0);
+    final maxDy = (_stageSize.height * (zoom - 1.0) * 0.56).clamp(0.0, 460.0);
     return Offset(pan.dx.clamp(-maxDx, maxDx), pan.dy.clamp(-maxDy, maxDy));
   }
 
-  Offset _panForFocal(Offset focalNorm, double zoom) {
-    final fitH = _stageSize.height;
-    final fitW = math.min(_stageSize.width, fitH * _figureAspect);
-    final dxFromCenter = (focalNorm.dx - 0.5) * fitW;
-    final dyFromCenter = (focalNorm.dy - 0.5) * fitH;
-    return _clampPan(
-      Offset(-dxFromCenter * zoom, -dyFromCenter * zoom),
-      zoom,
-    );
+  Offset _panForFocusY(double focusY, double zoom) {
+    final baseScale =
+        math.min(_stageSize.height * 1.38, _stageSize.width * 2.15);
+    final dy = focusY * (baseScale * zoom / 3.25);
+    return _clampPan(Offset(0.0, dy), zoom);
+  }
+
+  void _scrollToStageIfNeeded() {
+    final scrollable = Scrollable.maybeOf(context);
+    if (scrollable == null) return;
+    final pos = scrollable.position;
+    if (pos.pixels <= 16.0) return;
+    if (_reduceMotion) {
+      pos.jumpTo(0.0);
+    } else {
+      pos.animateTo(
+        0.0,
+        duration: TempoAnimationSpeedService.instance.scale(
+          const Duration(milliseconds: 340),
+        ),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   void _animateCameraTo({
     double? targetYawDeg,
+    double? targetPitchDeg,
     required double targetZoom,
     required Offset targetPan,
     int durationMs = 420,
@@ -242,101 +262,108 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
     _inertiaController.stop();
     final clampedZoom = targetZoom.clamp(_minZoom, _maxZoom);
     final clampedPan = _clampPan(targetPan, clampedZoom);
+    final clampedPitch =
+        (targetPitchDeg ?? _camera.pitchDeg).clamp(_minPitchDeg, _maxPitchDeg);
 
-    double resolvedYaw = _yawDeg;
+    double resolvedYaw = _camera.yawDeg;
     if (targetYawDeg != null) {
-      double delta = (targetYawDeg - _yawDeg) % 360.0;
+      double delta = (targetYawDeg - _camera.yawDeg) % 360.0;
       if (delta > 180.0) delta -= 360.0;
       if (delta < -180.0) delta += 360.0;
-      resolvedYaw = _yawDeg + delta;
+      resolvedYaw = _camera.yawDeg + delta;
     }
 
     if (_reduceMotion) {
-      _cameraController.stop();
-      setState(() {
-        _yawDeg = resolvedYaw;
-        _zoom = clampedZoom;
-        _pan = clampedPan;
-      });
+      _cameraAnimController.stop();
+      _camera.setPose(
+        yawDeg: resolvedYaw,
+        pitchDeg: clampedPitch,
+        zoom: clampedZoom,
+        pan: clampedPan,
+      );
+      setState(() {});
       return;
     }
 
-    _cameraController.duration = TempoAnimationSpeedService.instance.scale(
+    _cameraAnimController.duration = TempoAnimationSpeedService.instance.scale(
       Duration(milliseconds: durationMs),
     );
     final curve = CurvedAnimation(
-      parent: _cameraController,
+      parent: _cameraAnimController,
       curve: Curves.easeOutCubic,
     );
-    _yawAnim = Tween<double>(begin: _yawDeg, end: resolvedYaw).animate(curve);
-    _zoomAnim = Tween<double>(begin: _zoom, end: clampedZoom).animate(curve);
-    _panAnim = Tween<Offset>(begin: _pan, end: clampedPan).animate(curve);
-    _cameraController.forward(from: 0);
+    _yawAnim = Tween<double>(begin: _camera.yawDeg, end: resolvedYaw)
+        .animate(curve);
+    _pitchAnim = Tween<double>(begin: _camera.pitchDeg, end: clampedPitch)
+        .animate(curve);
+    _zoomAnim =
+        Tween<double>(begin: _camera.zoom, end: clampedZoom).animate(curve);
+    _panAnim =
+        Tween<Offset>(begin: _camera.pan, end: clampedPan).animate(curve);
+    _cameraAnimController.forward(from: 0);
   }
 
-  void _onMuscleButtonTap(MuscleGroup group) {
+  void _focusMuscle(
+    MuscleGroup group, {
+    bool toggleIfFocused = true,
+    bool scrollToTop = false,
+  }) {
     HapticFeedback.selectionClick();
-    if (_zoomedMuscle == group && _isZoomed) {
+    if (toggleIfFocused && _focusedMuscle == group && _isZoomed) {
       _resetToFullBody();
       return;
     }
     final target = _muscleTargets[group]!;
     final double targetYaw =
-        (group == MuscleGroup.shoulders && _isBackFacing) ? 180.0 : target.yawDeg;
+        (group == MuscleGroup.shoulders && _camera.isBackFacing)
+            ? 146.0
+            : target.yawDeg;
 
-    setState(() {
-      _selectedGroup = group;
-      _zoomedMuscle = group;
-    });
+    setState(() => _focusedMuscle = group);
+    if (scrollToTop) _scrollToStageIfNeeded();
     _animateCameraTo(
       targetYawDeg: targetYaw,
+      targetPitchDeg: target.pitchDeg,
       targetZoom: target.zoom,
-      targetPan: _panForFocal(target.focalNormalized, target.zoom),
+      targetPan: _panForFocusY(target.focusY, target.zoom),
       durationMs: 440,
     );
   }
 
   void _resetToFullBody() {
     HapticFeedback.selectionClick();
-    setState(() => _zoomedMuscle = null);
+    setState(() => _focusedMuscle = null);
     _animateCameraTo(
-      targetYawDeg: _isBackFacing ? 180.0 : 0.0,
+      targetYawDeg:
+          _camera.isBackFacing ? _defaultBackYawDeg : _defaultYawDeg,
+      targetPitchDeg: _defaultPitchDeg,
       targetZoom: 1.0,
       targetPan: Offset.zero,
-      durationMs: 340,
+      durationMs: 360,
     );
   }
 
   void _flipFrontBack() {
     HapticFeedback.selectionClick();
-    final targetBack = !_isBackFacing;
-    setState(() {
-      _zoomedMuscle = null;
-      if (targetBack &&
-          _muscleTargets[_selectedGroup]?.yawDeg == 0.0 &&
-          _selectedGroup != MuscleGroup.shoulders) {
-        _selectedGroup = MuscleGroup.back;
-      } else if (!targetBack &&
-          _muscleTargets[_selectedGroup]?.yawDeg == 180.0) {
-        _selectedGroup = MuscleGroup.chest;
-      }
-    });
+    final targetBack = !_camera.isBackFacing;
+    setState(() => _focusedMuscle = null);
     _animateCameraTo(
-      targetYawDeg: targetBack ? 180.0 : 0.0,
+      targetYawDeg: targetBack ? _defaultBackYawDeg : _defaultYawDeg,
+      targetPitchDeg: _defaultPitchDeg,
       targetZoom: 1.0,
       targetPan: Offset.zero,
-      durationMs: 420,
+      durationMs: 440,
     );
   }
 
   void _handlePointerDown(PointerDownEvent e) {
     _pointers[e.pointer] = e.localPosition;
     if (_pointers.length == 2) {
-      _cameraController.stop();
+      _cameraAnimController.stop();
       _inertiaController.stop();
       final pts = _pointers.values.toList();
       _pinchStartDistance = (pts[0] - pts[1]).distance;
-      _pinchStartZoom = _zoom;
+      _pinchStartZoom = _camera.zoom;
       _pinchLastFocal = (pts[0] + pts[1]) * 0.5;
       _isPinching = true;
     }
@@ -356,11 +383,16 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
       final focalDelta =
           _pinchLastFocal != null ? focal - _pinchLastFocal! : Offset.zero;
       _pinchLastFocal = focal;
-      setState(() {
-        _zoom = nextZoom;
-        _pan = _clampPan(_pan + focalDelta, nextZoom);
-        if (nextZoom <= 1.06) _zoomedMuscle = null;
-      });
+      final wasZoomed = _isZoomed;
+      _camera.setPose(
+        zoom: nextZoom,
+        pan: _clampPan(_camera.pan + focalDelta, nextZoom),
+      );
+      if (nextZoom <= 1.06 && _focusedMuscle != null) {
+        setState(() => _focusedMuscle = null);
+      } else if (wasZoomed != _isZoomed) {
+        setState(() {});
+      }
     }
   }
 
@@ -371,889 +403,501 @@ class _MuscleRecoveryCardState extends State<MuscleRecoveryCard>
       _pinchLastFocal = null;
       if (_isPinching && _pointers.isEmpty) {
         _isPinching = false;
-        if (_zoom < 1.06) {
+        if (_camera.zoom < 1.06) {
           _resetToFullBody();
         }
       }
     }
   }
 
-  void _handleHorizontalDragStart(DragStartDetails details) {
+  void _handleOrbitStart() {
     if (_isPinching || _pointers.length >= 2) return;
-    _cameraController.stop();
+    _cameraAnimController.stop();
     _inertiaController.stop();
   }
 
-  void _handleHorizontalDragUpdate(DragUpdateDetails details) {
+  void _handleOrbitUpdate(Offset delta) {
     if (_isPinching || _pointers.length >= 2) return;
-    final prevBack = _isBackFacing;
-    setState(() {
-      _yawDeg += details.delta.dx * 0.85;
-      _zoomedMuscle = null;
-    });
-    if (prevBack != _isBackFacing) {
+    final prevBack = _camera.isBackFacing;
+    final sensitivity = 1.0 / math.sqrt(_camera.zoom);
+    final nextYaw = _camera.yawDeg + delta.dx * 0.82 * sensitivity;
+    final nextPitch = (_camera.pitchDeg + delta.dy * 0.34 * sensitivity)
+        .clamp(_minPitchDeg, _maxPitchDeg);
+    _camera.setPose(yawDeg: nextYaw, pitchDeg: nextPitch);
+    if (prevBack != _camera.isBackFacing) {
       HapticFeedback.selectionClick();
     }
   }
 
-  void _handleHorizontalDragEnd(DragEndDetails details) {
+  void _handleOrbitEnd(Velocity velocity) {
     if (_isPinching || _reduceMotion) return;
-    final velocityPx = details.primaryVelocity ?? 0.0;
-    final degPerSec = (velocityPx * 0.65).clamp(-540.0, 540.0);
-    if (degPerSec.abs() > 28.0) {
-      _inertiaController.value = _yawDeg;
+    final vx = velocity.pixelsPerSecond.dx;
+    final degPerSec = (vx * 0.52 / math.sqrt(_camera.zoom)).clamp(-540.0, 540.0);
+    if (degPerSec.abs() > 26.0) {
+      _inertiaController.value = _camera.yawDeg;
       _inertiaController.animateWith(
-        FrictionSimulation(0.055, _yawDeg, degPerSec),
+        FrictionSimulation(0.055, _camera.yawDeg, degPerSec),
       );
     }
-  }
-
-  void _handleZoomPanUpdate(DragUpdateDetails details) {
-    if (_isPinching || _pointers.length >= 2) return;
-    setState(() {
-      _pan = _clampPan(_pan + details.delta, _zoom);
-    });
   }
 
   void _handleDoubleTap() {
     if (_isZoomed) {
       _resetToFullBody();
     } else {
-      _onMuscleButtonTap(_selectedGroup);
+      final target = _focusedMuscle ??
+          (widget.report.fatiguedGroups.isNotEmpty
+              ? widget.report.fatiguedGroups.first
+              : MuscleGroup.chest);
+      _focusMuscle(target, toggleIfFocused: false);
     }
   }
 
-  void _handleBodyTap(Offset localPos, Size stageSize) {
-    if (_isPinching || stageSize.width <= 0 || stageSize.height <= 0) return;
-    final center = Offset(stageSize.width * 0.5, stageSize.height * 0.5);
-    final unzoomed = (localPos - center - _pan) / _zoom + center;
-
-    final fitH = stageSize.height;
-    final fitW = math.min(stageSize.width, fitH * _figureAspect);
-    final left = (stageSize.width - fitW) * 0.5;
-    final nx = (unzoomed.dx - left) / fitW;
-    final ny = unzoomed.dy / fitH;
-    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
-
-    final hit = _hitTestMuscle(nx, ny, isBack: _isBackFacing);
+  void _handleBodyTap(Offset localPos) {
+    if (_isPinching) return;
+    final hit = _engine?.hitTestMuscle(localPos);
     if (hit != null) {
-      _onMuscleButtonTap(hit);
+      _focusMuscle(hit);
+    } else if (_isZoomed) {
+      _resetToFullBody();
     }
   }
 
-  static MuscleGroup? _hitTestMuscle(
-    double nx,
-    double ny, {
-    required bool isBack,
-  }) {
-    final dx = (nx - 0.5).abs();
-    if (ny < 0.16 || ny > 0.90 || dx > 0.36) return null;
-
-    if (!isBack) {
-      if (ny >= 0.21 && ny < 0.305 && dx >= 0.125 && dx <= 0.24) {
-        return MuscleGroup.shoulders;
-      }
-      if (ny >= 0.21 && ny < 0.315 && dx < 0.13) {
-        return MuscleGroup.chest;
-      }
-      if (ny >= 0.295 && ny < 0.39 && dx >= 0.15 && dx <= 0.27) {
-        return MuscleGroup.biceps;
-      }
-      if (ny >= 0.385 && ny < 0.51 && dx >= 0.18 && dx <= 0.34) {
-        return MuscleGroup.forearms;
-      }
-      if (ny >= 0.31 && ny < 0.49 && dx < 0.13) {
-        return MuscleGroup.abs;
-      }
-      if (ny >= 0.495 && ny < 0.695 && dx < 0.18) {
-        return MuscleGroup.quads;
-      }
-      if (ny >= 0.72 && ny <= 0.89 && dx < 0.16) {
-        return MuscleGroup.calves;
-      }
-    } else {
-      if (ny >= 0.21 && ny < 0.295 && dx >= 0.125 && dx <= 0.24) {
-        return MuscleGroup.shoulders;
-      }
-      if (ny >= 0.175 && ny < 0.44 && dx < 0.155) {
-        return MuscleGroup.back;
-      }
-      if (ny >= 0.285 && ny < 0.395 && dx >= 0.15 && dx <= 0.27) {
-        return MuscleGroup.triceps;
-      }
-      if (ny >= 0.39 && ny < 0.51 && dx >= 0.18 && dx <= 0.34) {
-        return MuscleGroup.forearms;
-      }
-      if (ny >= 0.44 && ny < 0.555 && dx < 0.155) {
-        return MuscleGroup.glutes;
-      }
-      if (ny >= 0.555 && ny < 0.695 && dx < 0.17) {
-        return MuscleGroup.hamstrings;
-      }
-      if (ny >= 0.715 && ny <= 0.89 && dx < 0.16) {
-        return MuscleGroup.calves;
-      }
-    }
-    return null;
-  }
-
-  String _formatLastTrained(DateTime? dt) {
-    if (dt == null) return 'Ready to train';
+  String? _shortAgo(DateTime? dt) {
+    if (dt == null) return null;
     final diff = DateTime.now().difference(dt);
-    if (diff.inMinutes < 60) return 'Trained ${diff.inMinutes.clamp(1, 59)}m ago';
-    if (diff.inHours < 24) return 'Trained ${diff.inHours}h ago';
-    final days = diff.inDays;
-    return days == 1 ? 'Trained 1 day ago' : 'Trained $days days ago';
+    if (diff.inMinutes < 60) return '${diff.inMinutes.clamp(1, 59)}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
   }
 
-  Color _readyColor(AppColors c) =>
-      c.isDark ? const Color(0xFF34C759) : const Color(0xFF1F9D4A);
+  Color _readyInk(AppColors c) =>
+      c.isDark ? const Color(0xFF30D158) : const Color(0xFF17803D);
 
-  Color _recoveringColor(AppColors c) =>
-      c.isDark ? const Color(0xFFFF9F0A) : const Color(0xFFC97300);
+  Color _recoveringInk(AppColors c) =>
+      c.isDark ? const Color(0xFFFF9F0A) : const Color(0xFFA85D00);
 
-  Color _fatiguedColor(AppColors c) =>
-      c.isDark ? c.accent : const Color(0xFFD94E08);
+  Color _fatiguedInk(AppColors c) =>
+      c.isDark ? c.accent : const Color(0xFFC44200);
 
-  Color _statusColor(MuscleRecoveryStatus status, AppColors c) {
-    if (status.lastTrainedAt == null || status.recoveryPercent >= 85) {
-      return _readyColor(c);
-    }
-    if (status.recoveryPercent >= 50) {
-      return _recoveringColor(c);
-    }
-    return _fatiguedColor(c);
-  }
+  Color _readySurface(AppColors c) =>
+      c.isDark ? const Color(0xFF34C759) : const Color(0xFF22A851);
 
-  _MuscleOverlayStyle? _overlayStyleFor(
-    MuscleGroup group,
-    MuscleGroup selected,
-    AppColors c,
-  ) {
-    final status = widget.report.statusOf(group);
-    final isSelected = group == selected;
+  Color _recoveringSurface(AppColors c) =>
+      c.isDark ? const Color(0xFFFF9F0A) : const Color(0xFFEB8A00);
 
+  Color _fatiguedSurface(AppColors c) =>
+      c.isDark ? const Color(0xFFFF6E2B) : const Color(0xFFFF6420);
+
+  /// Earned semantic ink: calm secondary text when fully ready; warm amber or
+  /// Tempo orange only when a muscle is recovering or fatigued.
+  Color _rowPercentInk(MuscleRecoveryStatus status, AppColors c, bool focused) {
     if (status.lastTrainedAt != null && status.recoveryPercent < 50) {
-      return _MuscleOverlayStyle(
-        color: _fatiguedColor(c),
-        opacity: isSelected ? 0.95 : 0.76,
-      );
+      return _fatiguedInk(c);
     }
     if (status.lastTrainedAt != null && status.recoveryPercent < 85) {
-      return _MuscleOverlayStyle(
-        color: _recoveringColor(c),
-        opacity: isSelected ? 0.90 : 0.68,
-      );
+      return _recoveringInk(c);
     }
-    if (isSelected) {
-      return _MuscleOverlayStyle(
-        color: _readyColor(c),
-        opacity: c.isDark ? 0.82 : 0.72,
-      );
+    if (focused) return _readyInk(c);
+    return c.textSecondary;
+  }
+
+  /// Pure studio clay when fresh; lights up fatigued/recovering muscles
+  /// automatically, and highlights a fresh muscle only while explicitly focused.
+  Map<MuscleGroup, AnatomyMusclePaint> _buildMuscleStyles(AppColors c) {
+    final map = <MuscleGroup, AnatomyMusclePaint>{};
+    for (final m in _canonicalMuscles) {
+      final st = widget.report.statusOf(m);
+      final isFocused = m == _focusedMuscle;
+      if (st.lastTrainedAt != null && st.recoveryPercent < 50) {
+        map[m] = AnatomyMusclePaint(
+          color: _fatiguedSurface(c),
+          strength: isFocused ? 0.92 : 0.78,
+          focused: isFocused,
+        );
+      } else if (st.lastTrainedAt != null && st.recoveryPercent < 85) {
+        map[m] = AnatomyMusclePaint(
+          color: _recoveringSurface(c),
+          strength: isFocused ? 0.88 : 0.72,
+          focused: isFocused,
+        );
+      } else if (isFocused) {
+        map[m] = AnatomyMusclePaint(
+          color: _readySurface(c),
+          strength: c.isDark ? 0.72 : 0.66,
+          focused: true,
+        );
+      }
     }
-    return null;
+    return map;
   }
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final selectedStatus = widget.report.statusOf(_selectedGroup);
-    final selectedAccent = _statusColor(selectedStatus, c);
     final readiness = widget.report.overallReadinessPercent;
-    final readinessColor = readiness >= 85
-        ? _readyColor(c)
-        : (readiness >= 55 ? _recoveringColor(c) : _fatiguedColor(c));
+    final muscleStyles = _buildMuscleStyles(c);
 
-    int readyCount = 0;
     int recoveringCount = 0;
     int fatiguedCount = 0;
-    for (final m in _allMuscleButtons) {
+    for (final m in _canonicalMuscles) {
       final st = widget.report.statusOf(m);
-      if (st.lastTrainedAt == null || st.recoveryPercent >= 85) {
-        readyCount++;
-      } else if (st.recoveryPercent >= 50) {
-        recoveringCount++;
-      } else {
+      if (st.lastTrainedAt != null && st.recoveryPercent < 50) {
         fatiguedCount++;
+      } else if (st.lastTrainedAt != null && st.recoveryPercent < 85) {
+        recoveringCount++;
       }
     }
 
-    return AppleCard(
-      borderRadius: 24,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header: Title + readiness pill + circular Flip/Reset action
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Muscle Recovery',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: readinessColor.withValues(alpha: c.isDark ? 0.16 : 0.11),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '$readiness% Ready',
-                  style: TextStyle(
-                    color: readinessColor,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.1,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                key: const ValueKey('anatomy_flip_or_reset_btn'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _isZoomed ? _resetToFullBody : _flipFrontBack,
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: c.searchBg,
-                    border: Border.all(color: c.cardBorder, width: 0.7),
-                  ),
-                  child: Icon(
-                    _isZoomed
-                        ? CupertinoIcons.arrow_counterclockwise
-                        : CupertinoIcons.arrow_2_circlepath,
-                    size: 16,
-                    color: c.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          // Readiness summary caption (Ready / Recovering / Fatigued)
-          Text(
-            '$readyCount Ready  ·  $recoveringCount Recovering  ·  $fatiguedCount Fatigued',
-            style: TextStyle(
-              color: c.textTertiary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 12),
+    final statusNote = <String>[
+      if (fatiguedCount > 0) '$fatiguedCount fatigued',
+      if (recoveringCount > 0) '$recoveringCount recovering',
+    ].join(' · ');
 
-          // Interactive Nano Banana 3D Turntable Stage (borderless studio card)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              key: const ValueKey('interactive_3d_anatomy_stage'),
-              height: 332,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.06),
-                  radius: 0.85,
-                  colors: c.isDark
-                      ? [
-                          const Color(0xFF1E222B),
-                          const Color(0xFF121419),
-                        ]
-                      : [
-                          const Color(0xFFFDFDFE),
-                          const Color(0xFFF1F2F6),
-                        ],
-                ),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: LayoutBuilder(
-                builder: (ctx, box) {
-                  _stageSize = box.biggest;
-                  return Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: _handlePointerDown,
-                    onPointerMove: _handlePointerMove,
-                    onPointerUp: _handlePointerUpOrCancel,
-                    onPointerCancel: _handlePointerUpOrCancel,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (d) =>
-                          _handleBodyTap(d.localPosition, box.biggest),
-                      onDoubleTap: _handleDoubleTap,
-                      onHorizontalDragStart:
-                          _isZoomed ? null : _handleHorizontalDragStart,
-                      onHorizontalDragUpdate:
-                          _isZoomed ? null : _handleHorizontalDragUpdate,
-                      onHorizontalDragEnd:
-                          _isZoomed ? null : _handleHorizontalDragEnd,
-                      onPanUpdate: _isZoomed ? _handleZoomPanUpdate : null,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Subtle grounding contact shadow under feet
-                          Positioned(
-                            bottom: 18,
-                            left: 0,
-                            right: 0,
-                            child: IgnorePointer(
-                              child: Center(
-                                child: Container(
-                                  width: 112,
-                                  height: 16,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    gradient: RadialGradient(
-                                      colors: [
-                                        Colors.black.withValues(
-                                          alpha: c.isDark ? 0.42 : 0.14,
-                                        ),
-                                        Colors.transparent,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Zoomable + Pannable Nano Banana 3D Figure
-                          Center(
-                            child: Transform.translate(
-                              offset: _pan,
-                              child: Transform.scale(
-                                scale: _zoom,
-                                child: AspectRatio(
-                                  aspectRatio: _figureAspect,
-                                  child: _NanoBananaTurntable(
-                                    yawDeg: _normalizedYawDeg,
-                                    isDark: c.isDark,
-                                    overlayResolver: (m) => _overlayStyleFor(
-                                      m,
-                                      _selectedGroup,
-                                      c,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Top-right zoom reset pill when zoomed in
-                          if (_isZoomed)
-                            Positioned(
-                              top: 10,
-                              right: 10,
-                              child: GestureDetector(
-                                onTap: _resetToFullBody,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.card.withValues(
-                                      alpha: c.isDark ? 0.88 : 0.94,
-                                    ),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: c.cardBorder,
-                                      width: 0.7,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '${_zoom.toStringAsFixed(1)}×',
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
+    // Single canonical list sorted by lowest recovery first
+    final orderedMuscles = List<MuscleGroup>.from(_canonicalMuscles)
+      ..sort((a, b) {
+        final cmp = widget.report
+            .statusOf(a)
+            .recoveryPercent
+            .compareTo(widget.report.statusOf(b).recoveryPercent);
+        if (cmp != 0) return cmp;
+        return _canonicalMuscles
+            .indexOf(a)
+            .compareTo(_canonicalMuscles.indexOf(b));
+      });
 
-          // Editorial Selected Muscle Telemetry Readout
-          Row(
+    final focused = _focusedMuscle;
+    final focusedStatus =
+        focused != null ? widget.report.statusOf(focused) : null;
+    final heroPercent = focusedStatus?.recoveryPercent ?? readiness;
+    final heroLabel = focused?.label ?? 'Readiness';
+    final heroSubtitle = focusedStatus != null
+        ? _focusedSubtitle(focusedStatus)
+        : statusNote;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. Single Dynamic Hero Header (shows Overall Readiness at rest, or
+        //    the inspected muscle's live telemetry when focused — zero duplication)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      _selectedGroup.label,
-                      style: TextStyle(
-                        color: c.textPrimary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.35,
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '$heroPercent%',
+                          style: TextStyle(
+                            color: focusedStatus != null
+                                ? _rowPercentInk(focusedStatus, c, true)
+                                : c.textPrimary,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -1.0,
+                            height: 1.05,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            heroLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: focused != null
+                                  ? c.textPrimary
+                                  : c.textSecondary,
+                              fontSize: 15,
+                              fontWeight: focused != null
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${selectedStatus.statusLabel} — ${_formatLastTrained(selectedStatus.lastTrainedAt)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: c.textSecondary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
+                    if (heroSubtitle.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        heroSubtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textTertiary,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${selectedStatus.recoveryPercent}%',
-                    style: TextStyle(
-                      color: selectedAccent,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      height: 1.0,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${selectedStatus.setsLast7Days} ${selectedStatus.setsLast7Days == 1 ? 'set' : 'sets'} this week',
-                    style: TextStyle(
-                      color: c.textTertiary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-
-          // 2-Column Tempo Capsule Pill Grid (11 muscles + Full Body)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              mainAxisExtent: 40,
-            ),
-            itemCount: _allMuscleButtons.length + 1,
-            itemBuilder: (_, idx) {
-              if (idx == _allMuscleButtons.length) {
-                return _FullBodyResetPill(
-                  active: !_isZoomed,
-                  onTap: _resetToFullBody,
-                );
-              }
-              final m = _allMuscleButtons[idx];
-              final st = widget.report.statusOf(m);
-              final isZoomedHere = _zoomedMuscle == m && _isZoomed;
-              final isSel = m == _selectedGroup;
-              final accent = _statusColor(st, c);
-              return _MuscleFocusPill(
-                key: ValueKey('muscle_btn_${m.name}'),
-                label: m == MuscleGroup.abs ? 'Abs' : m.label,
-                recoveryPercent: st.recoveryPercent,
-                accentColor: accent,
-                isFocused: isZoomedHere,
-                isSelected: isSel,
-                onTap: () => _onMuscleButtonTap(m),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MuscleOverlayStyle {
-  final Color color;
-  final double opacity;
-
-  const _MuscleOverlayStyle({
-    required this.color,
-    required this.opacity,
-  });
-}
-
-class _TurntableStop {
-  final String asset;
-  final bool flipX;
-
-  const _TurntableStop(this.asset, this.flipX);
-}
-
-/// 8-stop 360° Nano Banana 3D turntable renderer with smoothstep cross-angle
-/// blending and modulated per-muscle front/back overlays.
-class _NanoBananaTurntable extends StatelessWidget {
-  final double yawDeg;
-  final bool isDark;
-  final _MuscleOverlayStyle? Function(MuscleGroup group) overlayResolver;
-
-  const _NanoBananaTurntable({
-    required this.yawDeg,
-    required this.isDark,
-    required this.overlayResolver,
-  });
-
-  static const List<_TurntableStop> _stops = [
-    _TurntableStop('assets/anatomy/angle_000.png', false), // 0°
-    _TurntableStop('assets/anatomy/angle_045.png', false), // 45°
-    _TurntableStop('assets/anatomy/angle_090.png', false), // 90°
-    _TurntableStop('assets/anatomy/angle_135.png', false), // 135°
-    _TurntableStop('assets/anatomy/angle_180.png', false), // 180°
-    _TurntableStop('assets/anatomy/angle_135.png', true), // 225°
-    _TurntableStop('assets/anatomy/angle_090.png', true), // 270°
-    _TurntableStop('assets/anatomy/angle_045.png', true), // 315°
-  ];
-
-  static const Map<MuscleGroup, String> _frontOverlays = {
-    MuscleGroup.shoulders: 'assets/anatomy/front_shoulders.png',
-    MuscleGroup.chest: 'assets/anatomy/front_chest.png',
-    MuscleGroup.biceps: 'assets/anatomy/front_biceps.png',
-    MuscleGroup.forearms: 'assets/anatomy/front_forearms.png',
-    MuscleGroup.abs: 'assets/anatomy/front_abs.png',
-    MuscleGroup.quads: 'assets/anatomy/front_quads.png',
-    MuscleGroup.calves: 'assets/anatomy/front_calves.png',
-  };
-
-  static const Map<MuscleGroup, String> _backOverlays = {
-    MuscleGroup.shoulders: 'assets/anatomy/back_shoulders.png',
-    MuscleGroup.back: 'assets/anatomy/back_back.png',
-    MuscleGroup.triceps: 'assets/anatomy/back_triceps.png',
-    MuscleGroup.forearms: 'assets/anatomy/back_forearms.png',
-    MuscleGroup.glutes: 'assets/anatomy/back_glutes.png',
-    MuscleGroup.hamstrings: 'assets/anatomy/back_hamstrings.png',
-    MuscleGroup.calves: 'assets/anatomy/back_calves.png',
-  };
-
-  static const List<String> allAssets = [
-    'assets/anatomy/angle_000.png',
-    'assets/anatomy/angle_045.png',
-    'assets/anatomy/angle_090.png',
-    'assets/anatomy/angle_135.png',
-    'assets/anatomy/angle_180.png',
-    'assets/anatomy/front_shoulders.png',
-    'assets/anatomy/front_chest.png',
-    'assets/anatomy/front_biceps.png',
-    'assets/anatomy/front_forearms.png',
-    'assets/anatomy/front_abs.png',
-    'assets/anatomy/front_quads.png',
-    'assets/anatomy/front_calves.png',
-    'assets/anatomy/back_shoulders.png',
-    'assets/anatomy/back_back.png',
-    'assets/anatomy/back_triceps.png',
-    'assets/anatomy/back_forearms.png',
-    'assets/anatomy/back_glutes.png',
-    'assets/anatomy/back_hamstrings.png',
-    'assets/anatomy/back_calves.png',
-  ];
-
-  Widget _buildBaseImage(_TurntableStop stop, double opacity, Color? clayTint) {
-    Widget img = Image.asset(
-      stop.asset,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      filterQuality: FilterQuality.medium,
-      color: clayTint,
-      colorBlendMode: clayTint != null ? BlendMode.modulate : null,
-    );
-    if (stop.flipX) {
-      img = Transform.flip(flipX: true, child: img);
-    }
-    if (opacity < 0.999) {
-      img = Opacity(opacity: opacity.clamp(0.0, 1.0), child: img);
-    }
-    return img;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final norm = ((yawDeg % 360.0) + 360.0) % 360.0;
-    final exactIdx = norm / 45.0;
-    final i0 = exactIdx.floor() % _stops.length;
-    final i1 = (i0 + 1) % _stops.length;
-    final rawT = exactIdx - exactIdx.floor();
-    final blend = rawT * rawT * (3.0 - 2.0 * rawT);
-
-    // Subtle micro-perspective tilt between adjacent 45° stops
-    final nearestDeg = (norm / 45.0).round() * 45.0;
-    final deltaDeg = (norm - nearestDeg).clamp(-22.5, 22.5);
-    final tiltRad = (deltaDeg / 22.5) * 0.095;
-    final matrix = Matrix4.identity()
-      ..setEntry(3, 2, 0.0011)
-      ..rotateY(tiltRad);
-
-    final clayTint = isDark ? const Color(0xFFA6ACBA) : null;
-
-    // Front & back modulated muscle overlay strength near 0° / 180°
-    final frontDist = math.min(norm, 360.0 - norm);
-    final frontFactor = (1.0 - frontDist / 28.0).clamp(0.0, 1.0);
-    final backDist = (norm - 180.0).abs();
-    final backFactor = (1.0 - backDist / 28.0).clamp(0.0, 1.0);
-
-    return Transform(
-      alignment: Alignment.center,
-      transform: matrix,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _buildBaseImage(_stops[i0], 1.0, clayTint),
-          if (blend > 0.01) _buildBaseImage(_stops[i1], blend, clayTint),
-          if (frontFactor > 0.01)
-            for (final entry in _frontOverlays.entries)
-              Builder(
-                builder: (_) {
-                  final style = overlayResolver(entry.key);
-                  if (style == null) return const SizedBox.shrink();
-                  final op = (style.opacity * frontFactor).clamp(0.0, 1.0);
-                  if (op <= 0.01) return const SizedBox.shrink();
-                  return Opacity(
-                    opacity: op,
-                    child: Image.asset(
-                      entry.value,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
-                      color: style.color,
-                      colorBlendMode: BlendMode.modulate,
-                    ),
+              AnimatedBuilder(
+                animation: _camera,
+                builder: (context, _) {
+                  final zoomed = _isZoomed;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (zoomed) ...[
+                        GestureDetector(
+                          key: const ValueKey('muscle_btn_full_body'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _resetToFullBody,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.isDark ? c.searchBg : c.card,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${_camera.zoom.toStringAsFixed(1)}×',
+                              style: TextStyle(
+                                color: c.textPrimary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      GestureDetector(
+                        key: const ValueKey('anatomy_flip_or_reset_btn'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: zoomed ? _resetToFullBody : _flipFrontBack,
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: c.isDark ? c.searchBg : c.card,
+                          ),
+                          child: Icon(
+                            zoomed
+                                ? Icons.restart_alt_rounded
+                                : Icons.autorenew_rounded,
+                            size: 19,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 },
-              ),
-          if (backFactor > 0.01)
-            for (final entry in _backOverlays.entries)
-              Builder(
-                builder: (_) {
-                  final style = overlayResolver(entry.key);
-                  if (style == null) return const SizedBox.shrink();
-                  final op = (style.opacity * backFactor).clamp(0.0, 1.0);
-                  if (op <= 0.01) return const SizedBox.shrink();
-                  return Opacity(
-                    opacity: op,
-                    child: Image.asset(
-                      entry.value,
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                      filterQuality: FilterQuality.medium,
-                      color: style.color,
-                      colorBlendMode: BlendMode.modulate,
-                    ),
-                  );
-                },
-              ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Tempo capsule pill button for each muscle group (`Label` left, `%` right, zero dots).
-class _MuscleFocusPill extends StatefulWidget {
-  final String label;
-  final int recoveryPercent;
-  final Color accentColor;
-  final bool isFocused;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  const _MuscleFocusPill({
-    super.key,
-    required this.label,
-    required this.recoveryPercent,
-    required this.accentColor,
-    required this.isFocused,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  @override
-  State<_MuscleFocusPill> createState() => _MuscleFocusPillState();
-}
-
-class _MuscleFocusPillState extends State<_MuscleFocusPill> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final isFocused = widget.isFocused;
-    final isSelected = widget.isSelected;
-
-    final Color fillColor = isFocused
-        ? widget.accentColor
-        : (isSelected
-            ? widget.accentColor.withValues(alpha: c.isDark ? 0.18 : 0.12)
-            : c.searchBg);
-    final Color labelColor = isFocused
-        ? Colors.white
-        : (isSelected ? c.textPrimary : c.textSecondary);
-    final Color pctColor = isFocused
-        ? Colors.white.withValues(alpha: 0.92)
-        : (isSelected ? widget.accentColor : c.textTertiary);
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _pressed ? 0.96 : 1.0,
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOutCubic,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: fillColor,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: labelColor,
-                    fontSize: 13,
-                    fontWeight: isFocused || isSelected
-                        ? FontWeight.w700
-                        : FontWeight.w600,
-                    letterSpacing: -0.15,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${widget.recoveryPercent}%',
-                style: TextStyle(
-                  color: pctColor,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
               ),
             ],
           ),
         ),
-      ),
+
+        // 2. Full-Bleed Borderless 3D Anatomy Stage (strictly clipped on zoom)
+        ClipRect(
+          child: SizedBox(
+            key: const ValueKey('interactive_3d_anatomy_stage'),
+            height: 396,
+            width: double.infinity,
+            child: LayoutBuilder(
+              builder: (ctx, box) {
+                _stageSize = box.biggest;
+                return Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: _handlePointerDown,
+                  onPointerMove: _handlePointerMove,
+                  onPointerUp: _handlePointerUpOrCancel,
+                  onPointerCancel: _handlePointerUpOrCancel,
+                  child: RawGestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    gestures: <Type, GestureRecognizerFactory>{
+                      _Anatomy3DOrbitRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                              _Anatomy3DOrbitRecognizer>(
+                        () => _Anatomy3DOrbitRecognizer(),
+                        (_Anatomy3DOrbitRecognizer instance) {
+                          instance
+                            ..onStart = _handleOrbitStart
+                            ..onUpdate = _handleOrbitUpdate
+                            ..onEnd = _handleOrbitEnd
+                            ..isMultiTouch =
+                                () => _isPinching || _pointers.length >= 2;
+                        },
+                      ),
+                      TapGestureRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                              TapGestureRecognizer>(
+                        () => TapGestureRecognizer(),
+                        (TapGestureRecognizer instance) {
+                          instance.onTapUp =
+                              (d) => _handleBodyTap(d.localPosition);
+                        },
+                      ),
+                      DoubleTapGestureRecognizer:
+                          GestureRecognizerFactoryWithHandlers<
+                              DoubleTapGestureRecognizer>(
+                        () => DoubleTapGestureRecognizer(),
+                        (DoubleTapGestureRecognizer instance) {
+                          instance.onDoubleTap = _handleDoubleTap;
+                        },
+                      ),
+                    },
+                    child: TempoAnatomy3DCanvas(
+                      camera: _camera,
+                      muscleStyles: muscleStyles,
+                      isDark: c.isDark,
+                      showPedestal: true,
+                      onEngineReady: (engine) => _engine = engine,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // 3. Single Canonical Muscle List (hairline-divided, zero bars, zero duplication)
+        AppleCard(
+          borderRadius: 22,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+          child: Column(
+            children: [
+              for (int i = 0; i < orderedMuscles.length; i++) ...[
+                if (i > 0)
+                  Divider(height: 1, thickness: 0.8, color: c.divider),
+                _MinimalMuscleRow(
+                  key: ValueKey('muscle_btn_${orderedMuscles[i].name}'),
+                  label: orderedMuscles[i].label,
+                  ago: _shortAgo(
+                    widget.report.statusOf(orderedMuscles[i]).lastTrainedAt,
+                  ),
+                  sets7d:
+                      widget.report.statusOf(orderedMuscles[i]).setsLast7Days,
+                  percent:
+                      widget.report.statusOf(orderedMuscles[i]).recoveryPercent,
+                  percentColor: _rowPercentInk(
+                    widget.report.statusOf(orderedMuscles[i]),
+                    c,
+                    orderedMuscles[i] == _focusedMuscle,
+                  ),
+                  focused: orderedMuscles[i] == _focusedMuscle,
+                  onTap: () => _focusMuscle(
+                    orderedMuscles[i],
+                    scrollToTop: true,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
+  }
+
+  String _focusedSubtitle(MuscleRecoveryStatus st) {
+    final ago = _shortAgo(st.lastTrainedAt);
+    final setsLabel =
+        '${st.setsLast7Days} ${st.setsLast7Days == 1 ? 'set' : 'sets'} this week';
+    if (ago == null) return '${st.statusLabel} · $setsLabel';
+    return '$ago · $setsLabel';
   }
 }
 
-/// Tempo monochrome inverted capsule pill to reset zoom back to Full Body (`1.0×`).
-class _FullBodyResetPill extends StatefulWidget {
-  final bool active;
+class _MinimalMuscleRow extends StatelessWidget {
+  final String label;
+  final String? ago;
+  final int sets7d;
+  final int percent;
+  final Color percentColor;
+  final bool focused;
   final VoidCallback onTap;
 
-  const _FullBodyResetPill({
-    required this.active,
+  const _MinimalMuscleRow({
+    super.key,
+    required this.label,
+    required this.ago,
+    required this.sets7d,
+    required this.percent,
+    required this.percentColor,
+    required this.focused,
     required this.onTap,
   });
 
   @override
-  State<_FullBodyResetPill> createState() => _FullBodyResetPillState();
-}
-
-class _FullBodyResetPillState extends State<_FullBodyResetPill> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final active = widget.active;
     return GestureDetector(
-      key: const ValueKey('muscle_btn_full_body'),
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _pressed ? 0.96 : 1.0,
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOutCubic,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active ? c.textPrimary : c.searchBg,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Full Body',
+      onTap: onTap,
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: active ? c.card : c.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.15,
+                  color: c.textPrimary,
+                  fontSize: 15,
+                  fontWeight: focused ? FontWeight.w700 : FontWeight.w500,
+                  letterSpacing: -0.2,
                 ),
               ),
+            ),
+            if (ago != null) ...[
               Text(
-                '1.0×',
+                ago!,
                 style: TextStyle(
-                  color: active
-                      ? c.card.withValues(alpha: 0.78)
-                      : c.textTertiary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  color: c.textTertiary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+              const SizedBox(width: 14),
             ],
-          ),
+            SizedBox(
+              width: 44,
+              child: Text(
+                '$percent%',
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  color: percentColor,
+                  fontSize: 14.5,
+                  fontWeight: focused || percent < 85
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Compact Primary & Secondary Nano Banana 3D anatomy strip for Exercise Form Previews.
-class ExerciseMuscleFocusStrip extends StatelessWidget {
+/// Borderless, outline-free Primary & Secondary 3D anatomy strip for
+/// Exercise Form Previews (supports horizontal drag to spin the mini 3D figure).
+class ExerciseMuscleFocusStrip extends StatefulWidget {
   final ExerciseMuscleProfile profile;
 
   const ExerciseMuscleFocusStrip({
@@ -1262,58 +906,87 @@ class ExerciseMuscleFocusStrip extends StatelessWidget {
   });
 
   @override
+  State<ExerciseMuscleFocusStrip> createState() =>
+      _ExerciseMuscleFocusStripState();
+}
+
+class _ExerciseMuscleFocusStripState extends State<ExerciseMuscleFocusStrip> {
+  late final AnatomyCameraController _camera;
+
+  bool get _isBackDominant => widget.profile.primary.any(
+        (m) =>
+            m == MuscleGroup.back ||
+            m == MuscleGroup.hamstrings ||
+            m == MuscleGroup.glutes ||
+            m == MuscleGroup.triceps,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _camera = AnatomyCameraController(
+      yawDeg: _isBackDominant ? 162.0 : 18.0,
+      pitchDeg: 6.0,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseMuscleFocusStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _camera.setPose(yawDeg: _isBackDominant ? 162.0 : 18.0);
+  }
+
+  @override
+  void dispose() {
+    _camera.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final isBackDominant = profile.primary.any(
-      (m) =>
-          m == MuscleGroup.back ||
-          m == MuscleGroup.hamstrings ||
-          m == MuscleGroup.glutes ||
-          m == MuscleGroup.triceps,
-    );
+    final primaryInk = c.isDark ? c.accent : const Color(0xFFC44200);
+    final primarySurface =
+        c.isDark ? const Color(0xFFFF6E2B) : const Color(0xFFFF6420);
+    final secondarySurface =
+        c.isDark ? const Color(0xFFFF9F0A) : const Color(0xFFEB8A00);
 
-    final primaryColor = c.isDark ? c.accent : const Color(0xFFD94E08);
-    final secondaryColor =
-        c.isDark ? const Color(0xFFFF9F0A) : const Color(0xFFC97300);
+    final styles = <MuscleGroup, AnatomyMusclePaint>{
+      for (final m in widget.profile.secondary)
+        m: AnatomyMusclePaint(
+          color: secondarySurface,
+          strength: 0.72,
+        ),
+      for (final m in widget.profile.primary)
+        m: AnatomyMusclePaint(
+          color: primarySurface,
+          strength: 0.92,
+          focused: true,
+        ),
+    };
 
-    _MuscleOverlayStyle? styleFor(MuscleGroup m) {
-      if (profile.primary.contains(m)) {
-        return _MuscleOverlayStyle(color: primaryColor, opacity: 0.94);
-      }
-      if (profile.secondary.contains(m)) {
-        return _MuscleOverlayStyle(color: secondaryColor, opacity: 0.74);
-      }
-      return null;
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.searchBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.divider.withValues(alpha: 0.7), width: 0.7),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 84,
-            height: 128,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                colors: c.isDark
-                    ? [const Color(0xFF1F232C), const Color(0xFF13151B)]
-                    : [const Color(0xFFFDFDFE), const Color(0xFFEEEFF3)],
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragUpdate: (d) {
+              _camera.setPose(yawDeg: _camera.yawDeg + d.delta.dx * 1.1);
+            },
+            child: SizedBox(
+              width: 92,
+              height: 136,
+              child: TempoAnatomy3DCanvas(
+                camera: _camera,
+                muscleStyles: styles,
+                isDark: c.isDark,
+                showPedestal: false,
               ),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: _NanoBananaTurntable(
-              yawDeg: isBackDominant ? 180.0 : 0.0,
-              isDark: c.isDark,
-              overlayResolver: styleFor,
             ),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1322,28 +995,30 @@ class ExerciseMuscleFocusStrip extends StatelessWidget {
                   'TARGET MUSCLES',
                   style: TextStyle(
                     color: c.textTertiary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.65,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.85,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    ...profile.primary.map(
+                    ...widget.profile.primary.map(
                       (m) => _MuscleTag(
                         label: m.label,
-                        color: primaryColor,
-                        isDark: c.isDark,
+                        fillColor: primarySurface.withValues(
+                          alpha: c.isDark ? 0.20 : 0.12,
+                        ),
+                        textColor: primaryInk,
                       ),
                     ),
-                    ...profile.secondary.map(
+                    ...widget.profile.secondary.map(
                       (m) => _MuscleTag(
                         label: m.label,
-                        color: secondaryColor,
-                        isDark: c.isDark,
+                        fillColor: c.searchBg,
+                        textColor: c.textSecondary,
                       ),
                     ),
                   ],
@@ -1359,31 +1034,150 @@ class ExerciseMuscleFocusStrip extends StatelessWidget {
 
 class _MuscleTag extends StatelessWidget {
   final String label;
-  final Color color;
-  final bool isDark;
+  final Color fillColor;
+  final Color textColor;
 
   const _MuscleTag({
     required this.label,
-    required this.color,
-    required this.isDark,
+    required this.fillColor,
+    required this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: isDark ? 0.22 : 0.14),
+        color: fillColor,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+          color: textColor,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
         ),
       ),
     );
+  }
+}
+
+/// Low-slop (`6 dp`) 2D orbit drag recognizer for the 3D anatomy viewport.
+///
+/// Claims the gesture arena ahead of ancestor `TempoShellScreen` horizontal
+/// tab-swipes (`18 dp`) and `SingleChildScrollView` vertical drags (`18 dp`)
+/// whenever a drag begins inside the 3D model stage, while still allowing
+/// single taps (`< 6 dp`) and double-taps to pass cleanly through.
+class _Anatomy3DOrbitRecognizer extends OneSequenceGestureRecognizer {
+  VoidCallback? onStart;
+  ValueChanged<Offset>? onUpdate;
+  ValueChanged<Velocity>? onEnd;
+  bool Function()? isMultiTouch;
+
+  static const double _orbitSlop = 6.0;
+
+  int? _activePointer;
+  Offset _startPosition = Offset.zero;
+  Offset _lastPosition = Offset.zero;
+  bool _accepted = false;
+  VelocityTracker? _velocityTracker;
+
+  @override
+  String get debugDescription => 'anatomy_3d_orbit';
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (_activePointer != null) {
+      if (!_accepted) {
+        _accepted = true;
+        resolve(GestureDisposition.accepted);
+      }
+      return;
+    }
+    _activePointer = event.pointer;
+    _startPosition = event.position;
+    _lastPosition = event.position;
+    _accepted = false;
+    _velocityTracker = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
+    startTrackingPointer(event.pointer, event.transform);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    if (event.pointer != _activePointer) return;
+
+    if (event is PointerMoveEvent) {
+      if (isMultiTouch?.call() ?? false) {
+        if (!_accepted) {
+          _accepted = true;
+          resolve(GestureDisposition.accepted);
+        }
+        _lastPosition = event.position;
+        return;
+      }
+
+      _velocityTracker?.addPosition(event.timeStamp, event.position);
+      if (!_accepted) {
+        if ((event.position - _startPosition).distance >= _orbitSlop) {
+          _accepted = true;
+          resolve(GestureDisposition.accepted);
+          onStart?.call();
+          final initialDelta = event.position - _lastPosition;
+          _lastPosition = event.position;
+          onUpdate?.call(initialDelta);
+        }
+      } else {
+        final delta = event.position - _lastPosition;
+        _lastPosition = event.position;
+        onUpdate?.call(delta);
+      }
+    } else if (event is PointerUpEvent) {
+      final wasAccepted = _accepted;
+      final velocity = _velocityTracker?.getVelocity() ?? Velocity.zero;
+      if (!wasAccepted) {
+        resolve(GestureDisposition.rejected);
+      }
+      stopTrackingPointer(event.pointer);
+      _reset();
+      if (wasAccepted && !(isMultiTouch?.call() ?? false)) {
+        onEnd?.call(velocity);
+      }
+    } else if (event is PointerCancelEvent) {
+      if (!_accepted) {
+        resolve(GestureDisposition.rejected);
+      }
+      stopTrackingPointer(event.pointer);
+      _reset();
+    }
+  }
+
+  @override
+  void acceptGesture(int pointer) {
+    if (pointer == _activePointer && !_accepted) {
+      _accepted = true;
+      onStart?.call();
+    }
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    if (pointer == _activePointer) {
+      stopTrackingPointer(pointer);
+      _reset();
+    }
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _reset();
+  }
+
+  void _reset() {
+    _activePointer = null;
+    _accepted = false;
+    _velocityTracker = null;
   }
 }

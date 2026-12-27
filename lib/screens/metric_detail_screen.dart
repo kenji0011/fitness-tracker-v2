@@ -16,6 +16,7 @@ import '../theme/app_colors.dart';
 import '../widgets/ios_popover_menu.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
+import '../widgets/tempo_liquid_switch.dart';
 import '../widgets/step_accuracy_warning_sheet.dart';
 import '../widgets/tempo_dither_wave_overlay.dart';
 import '../widgets/tempo_metric_date_selector.dart';
@@ -854,18 +855,6 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
         title: widget.kind == TempoMetricKind.waist
             ? 'Target waist'
             : 'Daily ${_title.toLowerCase()} goal',
-        subtitle: switch (widget.kind) {
-          TempoMetricKind.waist =>
-            'Set your target waist circumference to track body recomposition.',
-          TempoMetricKind.steps =>
-            'Consistent daily steps boost endurance and cardiovascular health.',
-          TempoMetricKind.minutes =>
-            'Aim for steady active minutes each day to build lasting momentum.',
-          TempoMetricKind.calories || TempoMetricKind.burn =>
-            'Set an achievable daily active energy target to keep your streak alive.',
-        },
-        badgeIcon: _badgeIcon,
-        badgeColor: _badgeColor,
         unit: _unit,
         initialGoal: currentGoal,
         minVal: _minVal,
@@ -1021,20 +1010,12 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: _badgeColor,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.directions_walk_rounded,
-                color: Colors.white,
-                size: 17,
-              ),
+            Icon(
+              Icons.directions_walk_rounded,
+              color: c.iconSecondary,
+              size: 20,
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 'Live step counter',
@@ -1047,10 +1028,11 @@ class _MetricDetailScreenState extends State<MetricDetailScreen> {
               ),
             ),
             const SizedBox(width: 10),
-            CupertinoSwitch(
+            TempoLiquidSwitch(
               activeTrackColor: c.accent,
               value: _liveStepsEnabled,
               onChanged: _toggleLiveSteps,
+              semanticsLabel: 'Live step counter',
             ),
           ],
         ),
@@ -1198,49 +1180,39 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: widget.badgeColor,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(widget.badgeIcon, color: Colors.white, size: 19),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  widget.title,
-                  style: TextStyle(
-                    color: mc.textPrimary,
-                    fontSize: 19.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.35,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            widget.title,
+            style: TextStyle(
+              color: mc.textPrimary,
+              fontSize: 19.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.35,
+            ),
           ),
           const SizedBox(height: 18),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: mc.searchBg,
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: mc.cardBorder, width: 0.8),
+              borderRadius: BorderRadius.circular(28),
             ),
             child: Row(
               children: [
-                TempoGlassCircleButton(
-                  size: 50,
-                  tooltip: 'Decrease value',
-                  onPressed: () => _adjust(-widget.stepSize),
-                  icon: Icon(
-                    CupertinoIcons.minus,
-                    color: mc.textPrimary,
-                    size: 20,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _adjust(-widget.stepSize),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: mc.card,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.remove_rounded,
+                      color: mc.textPrimary,
+                      size: 20,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1283,14 +1255,21 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                TempoGlassCircleButton(
-                  size: 50,
-                  tooltip: 'Increase value',
-                  onPressed: () => _adjust(widget.stepSize),
-                  icon: Icon(
-                    CupertinoIcons.add,
-                    color: mc.textPrimary,
-                    size: 20,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _adjust(widget.stepSize),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: mc.card,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: mc.textPrimary,
+                      size: 20,
+                    ),
                   ),
                 ),
               ],
@@ -1315,9 +1294,6 @@ class _AddMetricSheetBodyState extends State<_AddMetricSheetBody> {
 
 class _GoalMetricSheetBody extends StatefulWidget {
   final String title;
-  final String subtitle;
-  final IconData badgeIcon;
-  final Color badgeColor;
   final String unit;
   final double initialGoal;
   final double minVal;
@@ -1327,9 +1303,6 @@ class _GoalMetricSheetBody extends StatefulWidget {
 
   const _GoalMetricSheetBody({
     required this.title,
-    required this.subtitle,
-    required this.badgeIcon,
-    required this.badgeColor,
     required this.unit,
     required this.initialGoal,
     required this.minVal,
@@ -1396,65 +1369,39 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: widget.badgeColor,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(widget.badgeIcon, color: Colors.white, size: 19),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: TextStyle(
-                        color: mc.textPrimary,
-                        fontSize: 19.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.35,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      widget.subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: mc.textSecondary,
-                        fontSize: 12.5,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            widget.title,
+            style: TextStyle(
+              color: mc.textPrimary,
+              fontSize: 19.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.35,
+            ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: mc.searchBg,
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: mc.cardBorder, width: 0.8),
+              borderRadius: BorderRadius.circular(28),
             ),
             child: Row(
               children: [
-                TempoGlassCircleButton(
-                  size: 50,
-                  tooltip: 'Decrease target',
-                  onPressed: () => _adjust(-widget.stepSize),
-                  icon: Icon(
-                    CupertinoIcons.minus,
-                    color: mc.textPrimary,
-                    size: 20,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _adjust(-widget.stepSize),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: mc.card,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.remove_rounded,
+                      color: mc.textPrimary,
+                      size: 20,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1497,14 +1444,21 @@ class _GoalMetricSheetBodyState extends State<_GoalMetricSheetBody> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                TempoGlassCircleButton(
-                  size: 50,
-                  tooltip: 'Increase target',
-                  onPressed: () => _adjust(widget.stepSize),
-                  icon: Icon(
-                    CupertinoIcons.add,
-                    color: mc.textPrimary,
-                    size: 20,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _adjust(widget.stepSize),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: mc.card,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.add_rounded,
+                      color: mc.textPrimary,
+                      size: 20,
+                    ),
                   ),
                 ),
               ],

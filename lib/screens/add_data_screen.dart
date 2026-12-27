@@ -56,7 +56,7 @@ class _AddDataScreenState extends State<AddDataScreen> {
     _MetricMeta(
       key: 'steps',
       label: 'Steps',
-      icon: CupertinoIcons.hare_fill,
+      icon: Icons.directions_walk_rounded,
       color: Color(0xFF93DC2A),
     ),
     _MetricMeta(
@@ -705,44 +705,21 @@ class _AddDataScreenState extends State<AddDataScreen> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
-                decoration: BoxDecoration(
-                  color: selected ? m.color : c.card,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: selected ? m.color : c.cardBorder,
-                    width: 0.85,
-                  ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 15,
+                  vertical: 9,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? Colors.white.withValues(alpha: 0.24)
-                            : m.color,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        m.icon,
-                        size: 13.5,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      m.label,
-                      style: TextStyle(
-                        color: selected ? Colors.white : c.textPrimary,
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w600,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ],
+                decoration: BoxDecoration(
+                  color: selected ? c.textPrimary : c.searchBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  m.label,
+                  style: TextStyle(
+                    color: selected ? c.card : c.textSecondary,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    fontSize: 13.5,
+                  ),
                 ),
               ),
             ),
@@ -821,86 +798,49 @@ class _AddDataScreenState extends State<AddDataScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Top bar: Metric badge + label + optional unit switch + current/goal pill
-                        Row(
-                          children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                color: meta.color,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                meta.icon,
-                                color: Colors.white,
-                                size: 15.5,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              meta.label,
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.25,
-                              ),
-                            ),
-                            if (_selectedMetric == 'weight') ...[
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _toggleWeightUnit,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 3.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.searchBg,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: c.cardBorder,
-                                      width: 0.7,
+                        // Quiet top bar: optional unit switch + current/goal summary
+                        if (_selectedMetric == 'weight' ||
+                            currentSummary != null)
+                          Row(
+                            children: [
+                              if (_selectedMetric == 'weight')
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _toggleWeightUnit,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
                                     ),
-                                  ),
-                                  child: Text(
-                                    _weightUnit.toUpperCase(),
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
+                                    decoration: BoxDecoration(
+                                      color: c.searchBg,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      _weightUnit.toUpperCase(),
+                                      style: TextStyle(
+                                        color: c.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ],
-                            const Spacer(),
-                            if (currentSummary != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: c.searchBg,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
+                              const Spacer(),
+                              if (currentSummary != null)
+                                Text(
                                   currentSummary,
                                   style: TextStyle(
                                     color: c.textSecondary,
-                                    fontSize: 11.5,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
+                            ],
+                          ),
 
                         const SizedBox(height: 16),
 

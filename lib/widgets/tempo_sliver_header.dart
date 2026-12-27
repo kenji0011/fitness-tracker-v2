@@ -3,11 +3,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/animation_speed_service.dart';
 import '../services/appearance_service.dart';
 import '../theme/app_colors.dart';
 import 'bitchord_glass_lens.dart';
 import 'ios_popover_menu.dart';
 import 'liquid_glass_surface.dart';
+import 'tempo_liquid_action_group.dart';
 import 'tempo_morph_route.dart';
 
 /// Optically centered thin `<` chevron matching the iOS 26 / HyperOS 3 back button.
@@ -157,11 +159,11 @@ class _TempoGlassCircleButtonState extends State<TempoGlassCircleButton> {
     final scrollBoost = widget.glassOpacity.clamp(0.0, 1.0);
     final rimIntensity = _pressed ? 1.30 : (1.08 + 0.10 * scrollBoost);
     final shadowAlpha = (isDark ? 0.36 : 0.085) * (0.88 + 0.12 * scrollBoost);
-    // BitChord LiquidGlass.kt calibration: transparent lively blur (8.5 dp)
-    // so colors behind glow right through the circle; 14 dp under Better Perf.
-    final blurSigma = _pressed
-        ? 11.5
-        : (appearance.betterGlassPerformance ? 14.0 : 8.5);
+    // Constant Impeller blur sigma (never mutated on press to avoid blur kernel
+    // recompilation spikes; calibrated with BitChord LiquidGlass.kt).
+    final blurSigma = appearance.betterGlassPerformance ? 14.0 : 8.5;
+    final reduceMotion = appearance.reduceAnimation ||
+        MediaQuery.disableAnimationsOf(context);
 
     final innerFill = AnimatedContainer(
       duration: const Duration(milliseconds: 140),
@@ -214,6 +216,7 @@ class _TempoGlassCircleButtonState extends State<TempoGlassCircleButton> {
             isDark: isDark,
             dpr: dpr,
             useRefractionShader: true,
+            enableContactLight: true,
             frameBuilder: (sz) {
               if (sz.isEmpty) return BitChordLensFrame.inactive;
               return BitChordLensFrame(
@@ -227,6 +230,7 @@ class _TempoGlassCircleButtonState extends State<TempoGlassCircleButton> {
                 rimAlpha: 0.35,
                 shadowAlpha: 0.0,
                 material: 1.0,
+                toneGrade: 0.72,
               );
             },
             child: glassInner,
@@ -273,7 +277,11 @@ class _TempoGlassCircleButtonState extends State<TempoGlassCircleButton> {
       },
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0.0, end: _pressed ? 1.0 : 0.0),
-        duration: Duration(milliseconds: _pressed ? 105 : 290),
+        duration: reduceMotion
+            ? Duration.zero
+            : TempoAnimationSpeedService.instance.scale(
+                Duration(milliseconds: _pressed ? 105 : 290),
+              ),
         curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
         builder: (context, p, child) {
           // Liquid droplet squish on press, spring rebound on release
@@ -348,12 +356,18 @@ class TempoSliverHeader extends StatelessWidget {
   final VoidCallback? onBack;
   final List<TempoHeaderAction> actions;
 
+  /// When `true` (default), `2..5` trailing actions without individual
+  /// morph/popover `buttonKey` anchors fuse into a single-pass liquid glass
+  /// [TempoLiquidActionGroup] (LiquidDroid metaball bridge).
+  final bool fuseActions;
+
   const TempoSliverHeader({
     super.key,
     required this.title,
     this.showBackButton = false,
     this.onBack,
     this.actions = const [],
+    this.fuseActions = true,
   });
 
   @override
@@ -370,6 +384,7 @@ class TempoSliverHeader extends StatelessWidget {
           showBackButton: showBackButton,
           onBack: onBack ?? () => Navigator.of(context).maybePop(),
           actions: actions,
+          fuseActions: fuseActions,
           topPadding: topPad,
           colors: c,
           progressiveBlur: appearance.useProgressiveBlur,
@@ -387,6 +402,7 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
   final bool showBackButton;
   final VoidCallback onBack;
   final List<TempoHeaderAction> actions;
+  final bool fuseActions;
   final double topPadding;
   final AppColors colors;
   final bool progressiveBlur;
@@ -402,6 +418,7 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.showBackButton,
     required this.onBack,
     required this.actions,
+    required this.fuseActions,
     required this.topPadding,
     required this.colors,
     required this.progressiveBlur,
@@ -438,14 +455,20 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
 
     final sideClearance = (actions.length * 48.0 + 20.0).clamp(68.0, 140.0);
 
+    final frostSpan = (topPadding + _toolbarHeight + 36.0).clamp(1.0, 500.0);
+    // Keep full frost across the status bar + collapsed title (even on 48dp
+    // punch-hole cutouts) before tapering invisibly over the bottom 36dp.
+    final headerSoftKnee =
+        ((topPadding + _toolbarHeight * 0.72) / frostSpan).clamp(0.45, 0.70);
+
     return SizedBox.expand(
       child: Stack(
         fit: StackFit.expand,
         clipBehavior: Clip.none,
         children: [
           // Seamless progressive frosted glass blur matching the navbar's
-          // optical density at the top and tapering via quintic smootherStep
-          // to exact 0.0 px 36 dp below the toolbar — zero hard horizontal edge.
+          // optical density across the title bar and tapering via quintic
+          // smootherStep to exact 0.0 px 36 dp below the toolbar.
           if (frostT > 0.01)
             Positioned(
               top: 0,
@@ -458,18 +481,12 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
                   strength: frostT,
                   maxRadiusDp: !allowDynamicBlur
                       ? 0.0
-                      : (!liquidGlass
-                          ? 22.0
-                          : (betterGlassPerformance ? 16.0 : 22.0)),
-                  scrimColor: allowDynamicBlur
-                      ? (c.isDark
-                          ? const Color(0xFF121212)
-                          : const Color(0xFFFAFAFA))
-                      : c.scaffold,
+                      : (betterGlassPerformance ? 9.5 : 11.5),
+                  scrimColor: c.scaffold,
                   scrimAlpha: allowDynamicBlur
-                      ? (c.isDark ? 0.46 : 0.50)
-                      : (c.isDark ? 0.82 : 0.88),
-                  softKnee: 0.26,
+                      ? (c.isDark ? 0.64 : 0.70)
+                      : (c.isDark ? 0.90 : 0.94),
+                  softKnee: headerSoftKnee,
                   dpr: dpr,
                   enableFrostedBlur: progressiveBlur,
                 ),
@@ -548,17 +565,38 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
                     icon: TempoBackChevron(color: c.textPrimary, size: 22),
                   ),
                 const Spacer(),
-                for (int i = 0; i < actions.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  TempoGlassCircleButton(
-                    key: actions[i].buttonKey,
+                if (fuseActions &&
+                    actions.length >= 2 &&
+                    actions.length <= 5 &&
+                    actions.every((a) => a.buttonKey == null))
+                  TempoLiquidActionGroup(
                     glassOpacity: glassOpacity,
-                    enableRefraction: true,
-                    tooltip: actions[i].tooltip,
-                    onPressed: actions[i].onPressed,
-                    icon: actions[i].icon,
-                  ),
-                ],
+                    diameter: 42,
+                    spacing: 8.0,
+                    pressedSpacing: 2.8,
+                    fuseOnPress: true,
+                    actions: [
+                      for (final a in actions)
+                        TempoLiquidAction(
+                          icon: a.icon,
+                          onPressed: a.onPressed,
+                          tooltip: a.tooltip,
+                          buttonKey: a.buttonKey,
+                        ),
+                    ],
+                  )
+                else
+                  for (int i = 0; i < actions.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    TempoGlassCircleButton(
+                      key: actions[i].buttonKey,
+                      glassOpacity: glassOpacity,
+                      enableRefraction: true,
+                      tooltip: actions[i].tooltip,
+                      onPressed: actions[i].onPressed,
+                      icon: actions[i].icon,
+                    ),
+                  ],
               ],
             ),
           ),
@@ -585,6 +623,7 @@ class _TempoSliverHeaderDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant _TempoSliverHeaderDelegate oldDelegate) =>
       oldDelegate.title != title ||
       oldDelegate.showBackButton != showBackButton ||
+      oldDelegate.fuseActions != fuseActions ||
       _actionsChanged(oldDelegate.actions, actions) ||
       oldDelegate.topPadding != topPadding ||
       oldDelegate.colors.isDark != colors.isDark ||

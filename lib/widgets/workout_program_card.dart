@@ -220,11 +220,15 @@ class WorkoutProgramCard extends StatelessWidget {
     final switchDur = TempoAnimationSpeedService.instance.scale(
       const Duration(milliseconds: 220),
     );
-    final metaLine = [
-      activeWorkout.duration,
-      '${activeWorkout.exerciseList.length} exercises',
-      if (estKcal > 0) '$estKcal kcal',
-    ].join(' · ');
+    final metaLine = group.isCustom
+        ? [
+            activeWorkout.duration,
+            '${activeWorkout.exerciseList.length} ${activeWorkout.exerciseList.length == 1 ? 'exercise' : 'exercises'}',
+          ].join(' · ')
+        : [
+            activeWorkout.duration,
+            if (estKcal > 0) '$estKcal kcal',
+          ].join(' · ');
 
     return RepaintBoundary(
       child: AppleCard(
@@ -269,20 +273,23 @@ class WorkoutProgramCard extends StatelessWidget {
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: onManageCustom,
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              CupertinoIcons.ellipsis,
-                              color: c.textSecondary,
-                              size: 16,
+                          child: SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: Center(
+                              child: Icon(
+                                Icons.more_horiz_rounded,
+                                color: c.textSecondary,
+                                size: 20,
+                              ),
                             ),
                           ),
                         )
                       else
                         Icon(
-                          CupertinoIcons.chevron_right,
+                          Icons.chevron_right_rounded,
                           color: c.textTertiary,
-                          size: 13,
+                          size: 18,
                         ),
                     ],
                   ),
@@ -313,21 +320,16 @@ class WorkoutProgramCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 7),
-
-                  // Line 3: Slim inline Easy / Med / Hard switcher OR quiet exercise preview
-                  if (group.variants.length > 1)
+                  // Line 3: Slim inline Easy / Med / Hard switcher for multi-level programs
+                  if (group.variants.length > 1) ...[
+                    const SizedBox(height: 7),
                     _InlineDifficultySwitcher(
                       variants: group.variants,
                       activeLevel: activeWorkout.level,
                       completedWorkoutIds: completedWorkoutIds,
                       onSelectLevel: onSelectLevel,
-                    )
-                  else
-                    _MinimalExerciseSubtitle(
-                      group: group,
-                      workout: activeWorkout,
                     ),
+                  ],
                 ],
               ),
             ),
@@ -361,11 +363,8 @@ class _MinimalArtworkThumb extends StatelessWidget {
       child: SizedBox(
         width: 92,
         height: 72,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (isCustom)
-              Container(
+        child: isCustom
+            ? Container(
                 color: c.accent.withValues(alpha: c.isDark ? 0.18 : 0.11),
                 child: Center(
                   child: Icon(
@@ -375,8 +374,7 @@ class _MinimalArtworkThumb extends StatelessWidget {
                   ),
                 ),
               )
-            else
-              AnimatedSwitcher(
+            : AnimatedSwitcher(
                 duration: switchDuration,
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
@@ -399,23 +397,6 @@ class _MinimalArtworkThumb extends StatelessWidget {
                   ),
                 ),
               ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: c.isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.black.withValues(alpha: 0.06),
-                      width: 0.6,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -758,28 +739,18 @@ class _InlineDifficultySwitcherState extends State<_InlineDifficultySwitcher>
                         // as the crystal refraction lens lifts!)
                         Positioned.fill(
                           child: IgnorePointer(
-                            child: ValueListenableBuilder<int>(
-                              valueListenable: _visualIndex,
-                              builder: (_, visIdx, __) {
-                                final clamped = visIdx.clamp(0, count - 1);
-                                final activeDone = widget.completedWorkoutIds
-                                    .contains(widget.variants[clamped].id);
-                                return CustomPaint(
-                                  painter: _DifficultyRestThumbPainter(
-                                    motion: _motion,
-                                    segWidth: segWidth,
-                                    trackHeight: _trackHeight,
-                                    restSize: restSize,
-                                    liftedSize: liftedSize,
-                                    isDark: isDark,
-                                    activeDone: activeDone,
-                                    completedGreen: completedGreen,
-                                    clearWhileLifted:
-                                        appearance.useGlassRefraction &&
-                                            showLiftedGlass,
-                                  ),
-                                );
-                              },
+                            child: CustomPaint(
+                              painter: _DifficultyRestThumbPainter(
+                                motion: _motion,
+                                segWidth: segWidth,
+                                trackHeight: _trackHeight,
+                                restSize: restSize,
+                                liftedSize: liftedSize,
+                                isDark: isDark,
+                                clearWhileLifted:
+                                    appearance.useGlassRefraction &&
+                                        showLiftedGlass,
+                              ),
                             ),
                           ),
                         ),
@@ -894,8 +865,6 @@ class _DifficultyRestThumbPainter extends CustomPainter {
   final Size restSize;
   final Size liftedSize;
   final bool isDark;
-  final bool activeDone;
-  final Color completedGreen;
   final bool clearWhileLifted;
 
   _DifficultyRestThumbPainter({
@@ -905,8 +874,6 @@ class _DifficultyRestThumbPainter extends CustomPainter {
     required this.restSize,
     required this.liftedSize,
     required this.isDark,
-    required this.activeDone,
-    required this.completedGreen,
     required this.clearWhileLifted,
   }) : super(repaint: motion);
 
@@ -940,19 +907,6 @@ class _DifficultyRestThumbPainter extends CustomPainter {
       ..color = (isDark ? const Color(0xFF2C2C34) : Colors.white)
           .withValues(alpha: alphaFactor);
     canvas.drawRRect(rrect, fillPaint);
-
-    final borderColor = activeDone
-        ? completedGreen.withValues(
-            alpha: (isDark ? 0.42 : 0.32) * alphaFactor,
-          )
-        : (isDark
-            ? Colors.white.withValues(alpha: 0.08 * alphaFactor)
-            : Colors.black.withValues(alpha: 0.05 * alphaFactor));
-    final borderPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8
-      ..color = borderColor;
-    canvas.drawRRect(rrect, borderPaint);
   }
 
   @override
@@ -962,40 +916,5 @@ class _DifficultyRestThumbPainter extends CustomPainter {
       oldDelegate.restSize != restSize ||
       oldDelegate.liftedSize != liftedSize ||
       oldDelegate.isDark != isDark ||
-      oldDelegate.activeDone != activeDone ||
-      oldDelegate.completedGreen != completedGreen ||
       oldDelegate.clearWhileLifted != clearWhileLifted;
-}
-
-/// Quiet 1-line exercise preview for single-level built-in and Custom routines
-/// (zero box containers, zero icons).
-class _MinimalExerciseSubtitle extends StatelessWidget {
-  final WorkoutProgramGroup group;
-  final Workout workout;
-
-  const _MinimalExerciseSubtitle({
-    required this.group,
-    required this.workout,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final names = workout.exerciseList.map((e) => e.name).toList();
-    final preview = names.take(2).join(' · ');
-    final text = group.isCustom
-        ? (preview.isNotEmpty ? 'Custom · $preview' : 'Custom routine')
-        : (preview.isNotEmpty ? preview : editorialFocusTag(group));
-
-    return Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: c.textTertiary,
-        fontSize: 11.5,
-        fontWeight: FontWeight.w500,
-      ),
-    );
-  }
 }

@@ -165,13 +165,12 @@ class _CalorieTickMeterPainter extends CustomPainter {
     final activePaint = Paint()..color = activeColor;
     final inactivePaint = Paint()..color = inactiveColor;
 
+    final barH = size.height * 0.84;
+    final top = (size.height - barH) / 2.0;
+
     for (int i = 0; i < tickCount; i++) {
       final isActive = i < filledCount;
-      final isMajor = i % 7 == 0 || i == tickCount - 1;
-      final hFactor = isMajor ? 1.0 : 0.78;
-      final barH = size.height * hFactor;
       final left = i * step + (step - barW) / 2.0;
-      final top = size.height - barH;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(left, top, barW, barH),
@@ -497,9 +496,9 @@ class SummaryMacroBarCluster extends StatelessWidget {
           child: Text(
             code,
             style: TextStyle(
-              color: color,
+              color: c.textSecondary,
               fontSize: 10.5,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -587,10 +586,6 @@ class FastingArcGauge extends StatelessWidget {
                 trackColor: c.isDark
                     ? Colors.white.withValues(alpha: 0.09)
                     : Colors.black.withValues(alpha: 0.065),
-                tickColor: c.isDark
-                    ? Colors.white.withValues(alpha: 0.22)
-                    : Colors.black.withValues(alpha: 0.16),
-                targetHours: targetHours,
               ),
             ),
           ),
@@ -610,26 +605,14 @@ class FastingArcGauge extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? activeColor.withValues(alpha: c.isDark ? 0.20 : 0.12)
-                        : c.searchBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    stageLabel,
-                    style: TextStyle(
-                      color: isActive ? activeColor : c.textSecondary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.1,
-                    ),
+                const SizedBox(height: 6),
+                Text(
+                  stageLabel,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.1,
                   ),
                 ),
               ],
@@ -646,16 +629,12 @@ class _FastingArcGaugePainter extends CustomPainter {
   final bool isActive;
   final Color activeColor;
   final Color trackColor;
-  final Color tickColor;
-  final int targetHours;
 
   const _FastingArcGaugePainter({
     required this.progress,
     required this.isActive,
     required this.activeColor,
     required this.trackColor,
-    required this.tickColor,
-    required this.targetHours,
   });
 
   @override
@@ -668,32 +647,6 @@ class _FastingArcGaugePainter extends CustomPainter {
     final radius = math.min(size.width * 0.44, size.height * 0.60);
     final center = Offset(size.width * 0.5, size.height * 0.62);
     final rect = Rect.fromCircle(center: center, radius: radius);
-
-    // Outer subtle milestone ticks (0h, 4h, 12h, 16h, target)
-    final milestoneFracs = <double>[
-      0.0,
-      (4.0 / targetHours).clamp(0.0, 1.0),
-      (12.0 / targetHours).clamp(0.0, 1.0),
-      if (targetHours > 16) (16.0 / targetHours).clamp(0.0, 1.0),
-      1.0,
-    ];
-    final tickPaint = Paint()
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.6;
-    for (final f in milestoneFracs) {
-      final angle = startAngle + sweepAngle * f;
-      final hit = isActive && progress >= f - 0.005;
-      tickPaint.color = hit ? activeColor : tickColor;
-      final p1 = Offset(
-        center.dx + math.cos(angle) * (radius + strokeWidth * 0.5 + 4),
-        center.dy + math.sin(angle) * (radius + strokeWidth * 0.5 + 4),
-      );
-      final p2 = Offset(
-        center.dx + math.cos(angle) * (radius + strokeWidth * 0.5 + 8.5),
-        center.dy + math.sin(angle) * (radius + strokeWidth * 0.5 + 8.5),
-      );
-      canvas.drawLine(p1, p2, tickPaint);
-    }
 
     // Background track
     canvas.drawArc(
@@ -708,7 +661,7 @@ class _FastingArcGaugePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    // Active progress arc + glowing tip dot
+    // Active progress arc
     if (isActive && progress > 0.004) {
       final activeSweep = sweepAngle * progress.clamp(0.02, 1.0);
       canvas.drawArc(
@@ -722,17 +675,6 @@ class _FastingArcGaugePainter extends CustomPainter {
           ..strokeWidth = strokeWidth
           ..strokeCap = StrokeCap.round,
       );
-
-      final tipAngle = startAngle + activeSweep;
-      final tip = Offset(
-        center.dx + math.cos(tipAngle) * radius,
-        center.dy + math.sin(tipAngle) * radius,
-      );
-      canvas.drawCircle(
-        tip,
-        3.2,
-        Paint()..color = Colors.white.withValues(alpha: 0.92),
-      );
     }
   }
 
@@ -741,6 +683,5 @@ class _FastingArcGaugePainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.isActive != isActive ||
       oldDelegate.activeColor != activeColor ||
-      oldDelegate.trackColor != trackColor ||
-      oldDelegate.targetHours != targetHours;
+      oldDelegate.trackColor != trackColor;
 }

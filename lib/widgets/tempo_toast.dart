@@ -5,6 +5,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/animation_speed_service.dart';
+import '../services/appearance_service.dart';
 import '../theme/app_colors.dart';
 
 OverlayEntry? _activeTempoToast;
@@ -87,8 +89,12 @@ class _TempoToastOverlayState extends State<_TempoToastOverlay>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
-      reverseDuration: const Duration(milliseconds: 200),
+      duration: TempoAnimationSpeedService.instance.scale(
+        const Duration(milliseconds: 280),
+      ),
+      reverseDuration: TempoAnimationSpeedService.instance.scale(
+        const Duration(milliseconds: 200),
+      ),
     );
     _opacity = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
     _slide = Tween<Offset>(
@@ -178,6 +184,10 @@ class _TempoToastOverlayState extends State<_TempoToastOverlay>
     final c = widget.colors;
     final topPad = MediaQuery.paddingOf(context).top;
     final (iconData, badgeColor) = _resolveContextualBadge(c);
+    final appearance = TempoAppearanceService.instance.value;
+    final allowBlur = appearance.allowDynamicBlur;
+    final reduceMotion =
+        appearance.reduceAnimation || MediaQuery.disableAnimationsOf(context);
 
     return Positioned(
       top: topPad + 10,
@@ -185,67 +195,86 @@ class _TempoToastOverlayState extends State<_TempoToastOverlay>
       right: 20,
       child: IgnorePointer(
         child: Center(
-          child: SlideTransition(
-            position: _slide,
-            child: FadeTransition(
-              opacity: _opacity,
-              child: Material(
-                type: MaterialType.transparency,
-                child: ClipRRect(
+          child: AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, child) {
+              final t = reduceMotion ? 1.0 : _opacity.value;
+              final sigma = allowBlur ? (20.0 * t).clamp(0.1, 20.0) : 0.0;
+              final pillContent = Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 11,
+                ),
+                decoration: BoxDecoration(
+                  color: (c.isDark
+                          ? const Color(0xFF242428)
+                          : Colors.white)
+                      .withValues(alpha: (c.isDark ? 0.92 : 0.94) * t),
                   borderRadius: BorderRadius.circular(999),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 11,
+                  border: Border.all(
+                    color: (c.isDark ? Colors.white : Colors.black).withValues(
+                      alpha: (c.isDark ? 0.12 : 0.07) * t,
+                    ),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(
+                        alpha: (c.isDark ? 0.42 : 0.12) * t,
                       ),
-                      decoration: BoxDecoration(
-                        color: c.isDark
-                            ? const Color(0xFF242428).withValues(alpha: 0.92)
-                            : Colors.white.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: c.isDark
-                              ? Colors.white.withValues(alpha: 0.12)
-                              : Colors.black.withValues(alpha: 0.07),
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Opacity(
+                  opacity: t.clamp(0.0, 1.0),
+                  child: child,
+                ),
+              );
+
+              final surface = ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: allowBlur && t > 0.02
+                    ? BackdropFilter(
+                        filter: ImageFilter.blur(
+                          sigmaX: sigma,
+                          sigmaY: sigma,
+                          tileMode: TileMode.clamp,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: c.isDark ? 0.42 : 0.12,
-                            ),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.showIcon) ...[
-                            Icon(iconData, size: 18, color: badgeColor),
-                            const SizedBox(width: 9),
-                          ],
-                          Flexible(
-                            child: Text(
-                              widget.message,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c.textPrimary,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.1,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        child: pillContent,
+                      )
+                    : pillContent,
+              );
+
+              final widgetTree = Material(
+                type: MaterialType.transparency,
+                child: surface,
+              );
+              return reduceMotion
+                  ? widgetTree
+                  : SlideTransition(position: _slide, child: widgetTree);
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.showIcon) ...[
+                  Icon(iconData, size: 18, color: badgeColor),
+                  const SizedBox(width: 9),
+                ],
+                Flexible(
+                  child: Text(
+                    widget.message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.1,
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

@@ -78,18 +78,21 @@ class WeeklyVolumeMatrixCard extends StatelessWidget {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: (delta >= 0 || !hasPrev
-                          ? const Color(0xFF34C759)
-                          : c.accent)
-                      .withValues(alpha: c.isDark ? 0.20 : 0.12),
+                  color: c.searchBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   deltaText,
                   style: TextStyle(
-                    color: delta >= 0 || !hasPrev
-                        ? const Color(0xFF34C759)
-                        : c.accent,
+                    color: (!hasPrev && analytics.weeklySessionCount == 0)
+                        ? c.textSecondary
+                        : (delta >= 0 || !hasPrev
+                            ? (c.isDark
+                                ? const Color(0xFF34C759)
+                                : const Color(0xFF17803D))
+                            : (c.isDark
+                                ? c.accent
+                                : const Color(0xFFC2410C))),
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -239,34 +242,75 @@ class StrengthOverviewRow extends StatelessWidget {
                   ),
                   if (hasAnySubtitle) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      hasLoadSubtitle
-                          ? 'Last ${analytics.trainingLoadPoints.length} ${analytics.trainingLoadPoints.length == 1 ? 'session' : 'sessions'}'
-                          : 'No sessions yet',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: hasLoadSubtitle
-                            ? c.textTertiary
-                            : Colors.transparent,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                    if (hasLoadSubtitle)
+                      Text(
+                        'Last ${analytics.trainingLoadPoints.length} ${analytics.trainingLoadPoints.length == 1 ? 'session' : 'sessions'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textTertiary,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 15),
                   ],
                   const Spacer(),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 84,
-                    width: double.infinity,
-                    child: CustomPaint(
-                      painter: _TrainingLoadSplinePainter(
-                        points: analytics.trainingLoadPoints,
-                        lineColor: c.accent,
-                        trackColor: c.divider,
+                  if (analytics.trainingLoadPoints.length == 1)
+                    SizedBox(
+                      height: 84,
+                      width: double.infinity,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            WeightUnitHelper.format(
+                              analytics.trainingLoadPoints.first.loadKg,
+                              weightUnit,
+                              decimals: 0,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.textPrimary,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                              height: 1.0,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '1 session logged',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: c.textTertiary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: 84,
+                      width: double.infinity,
+                      child: CustomPaint(
+                        painter: _TrainingLoadSplinePainter(
+                          points: analytics.trainingLoadPoints,
+                          lineColor: c.accent,
+                          trackColor: c.divider,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -291,20 +335,19 @@ class StrengthOverviewRow extends StatelessWidget {
                   ),
                   if (hasAnySubtitle) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      best1RmDisplay != null
-                          ? 'Best 1RM $best1RmDisplay'
-                          : 'No 1RM yet',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: best1RmDisplay != null
-                            ? c.textTertiary
-                            : Colors.transparent,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                    if (best1RmDisplay != null)
+                      Text(
+                        'Best 1RM $best1RmDisplay',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: c.textTertiary,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      )
+                    else
+                      const SizedBox(height: 15),
                   ],
                   const Spacer(),
                   const SizedBox(height: 12),

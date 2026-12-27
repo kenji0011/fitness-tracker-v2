@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -10,15 +9,11 @@ import 'liquid_glass_surface.dart';
 class StreakHeatmapCard extends StatelessWidget {
   final List<LocalDailyActivity> dailyHistory;
   final Set<String> workoutDayKeys;
-  final int currentStreak;
-  final int longestStreak;
 
   const StreakHeatmapCard({
     super.key,
     required this.dailyHistory,
     required this.workoutDayKeys,
-    required this.currentStreak,
-    required this.longestStreak,
   });
 
   @override
@@ -91,12 +86,6 @@ class StreakHeatmapCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  CupertinoIcons.calendar,
-                  size: 16,
-                  color: c.accent,
-                ),
-                const SizedBox(width: 7),
                 Text(
                   'Activity heatmap',
                   style: TextStyle(
@@ -175,8 +164,10 @@ class StreakHeatmapCard extends StatelessWidget {
                                     ),
                                     border: isToday
                                         ? Border.all(
-                                            color: c.textPrimary,
-                                            width: 1.4,
+                                            color: c.textPrimary.withValues(
+                                              alpha: 0.65,
+                                            ),
+                                            width: 1.0,
                                           )
                                         : null,
                                   ),

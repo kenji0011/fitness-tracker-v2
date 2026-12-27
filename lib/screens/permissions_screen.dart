@@ -42,44 +42,39 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     _TempoPermissionSpec(
       id: 'activity',
       title: 'Physical activity',
-      description:
-          'For live step counting, walking distance, and daily movement tracking',
+      description: 'Live step counting and daily movement tracking',
       permission: Permission.activityRecognition,
     ),
     _TempoPermissionSpec(
       id: 'camera',
       title: 'Access camera',
-      description:
-          'For capturing profile avatars and workout progress photos',
+      description: 'Profile avatars and workout progress photos',
       permission: Permission.camera,
     ),
     _TempoPermissionSpec(
       id: 'photos',
       title: 'Photos and media',
-      description:
-          'For selecting custom photos and saving shareable progress posters',
+      description: 'Picking custom photos and saving share posters',
       permission: Permission.photos,
       legacyFallback: Permission.storage,
     ),
     _TempoPermissionSpec(
       id: 'notifications',
       title: 'Access notifications',
-      description:
-          'For workout rest timers, active session alerts, and daily reminders',
+      description: 'Workout rest timers and active session alerts',
       permission: Permission.notification,
     ),
     _TempoPermissionSpec(
       id: 'sensors',
       title: 'Body sensors',
-      description:
-          'For supported on-device motion and fitness sensor readings',
+      description: 'On-device motion and fitness sensor readings',
       permission: Permission.sensors,
     ),
   ];
 
   Map<String, PermissionStatus> _statuses = {};
   LiveUpdateStatus _liveUpdateStatus = LiveUpdateStatus.unsupported;
-  bool _loading = false;
+  bool _loaded = false;
 
   @override
   void initState() {
@@ -131,7 +126,7 @@ class _PermissionsScreenState extends State<PermissionsScreen>
     setState(() {
       _statuses = map;
       _liveUpdateStatus = live;
-      _loading = false;
+      _loaded = true;
     });
   }
 
@@ -187,92 +182,68 @@ class _PermissionsScreenState extends State<PermissionsScreen>
 
     return Scaffold(
       backgroundColor: c.scaffold,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Back button
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 16, 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TempoGlassCircleButton(
-                  tooltip: 'Back',
-                  icon: TempoBackChevron(color: c.textPrimary, size: 22),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ),
-            ),
-
-            // Large Mi Fitness / HyperOS title
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-              child: Text(
-                'App permissions',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.7,
-                  height: 1.12,
-                ),
-              ),
-            ),
-
-            Expanded(
-              child: _loading
-                  ? Center(child: CupertinoActivityIndicator(color: c.accent))
-                  : ListView(
-                      physics: const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics(),
-                      ),
-                      padding: EdgeInsets.fromLTRB(
-                        0,
-                        4,
-                        0,
-                        MediaQuery.paddingOf(context).bottom + 28,
-                      ),
-                      children: [
-                        for (final spec in _specs)
-                          _PermissionRow(
-                            title: spec.title,
-                            description: spec.description,
-                            granted: (_statuses[spec.id]?.isGranted ?? false) ||
-                                (_statuses[spec.id]?.isLimited ?? false),
-                            onTap: () => _handlePermissionTap(spec),
-                          ),
-                        _PermissionRow(
-                          title: 'Live Updates (HyperIsland)',
-                          description: _liveUpdateStatus.supported
-                              ? 'For showing live workout timers and progress in HyperIsland'
-                              : 'Available on Android 16+ / HyperOS 3 devices',
-                          granted: _liveUpdateStatus.canPostPromoted,
-                          statusOverride: _liveUpdateStatus.supported
-                              ? (_liveUpdateStatus.canPostPromoted
-                                  ? 'Granted'
-                                  : 'Not granted')
-                              : 'Unsupported',
-                          onTap: _handleLiveUpdatesTap,
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-                          child: Text(
-                            'Tempo requests only permissions needed for features you choose to use. All fitness data stays locally on this device.',
-                            style: TextStyle(
-                              color: c.textTertiary,
-                              fontSize: 12.5,
-                              height: 1.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
+      body: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
         ),
+        slivers: [
+          const TempoSliverHeader(
+            title: 'App permissions',
+            showBackButton: true,
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              0,
+              4,
+              0,
+              MediaQuery.paddingOf(context).bottom + 28,
+            ),
+            sliver: SliverList.list(
+              children: [
+                for (int i = 0; i < _specs.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 0.6,
+                      thickness: 0.6,
+                      indent: 20,
+                      endIndent: 20,
+                      color: c.divider,
+                    ),
+                  _PermissionRow(
+                    title: _specs[i].title,
+                    description: _specs[i].description,
+                    granted: (_statuses[_specs[i].id]?.isGranted ?? false) ||
+                        (_statuses[_specs[i].id]?.isLimited ?? false),
+                    statusOverride: _loaded ? null : '',
+                    onTap: () => _handlePermissionTap(_specs[i]),
+                  ),
+                ],
+                Divider(
+                  height: 0.6,
+                  thickness: 0.6,
+                  indent: 20,
+                  endIndent: 20,
+                  color: c.divider,
+                ),
+                _PermissionRow(
+                  title: 'Live Updates (HyperIsland)',
+                  description: _liveUpdateStatus.supported
+                      ? 'Live workout timers and progress in HyperIsland'
+                      : 'Available on Android 16+ / HyperOS 3 devices',
+                  granted: _liveUpdateStatus.canPostPromoted,
+                  statusOverride: !_loaded
+                      ? ''
+                      : (_liveUpdateStatus.supported
+                          ? (_liveUpdateStatus.canPostPromoted
+                              ? 'Granted'
+                              : 'Not granted')
+                          : 'Unsupported'),
+                  onTap: _handleLiveUpdatesTap,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -334,9 +305,9 @@ class _PermissionRow extends StatelessWidget {
             Text(
               label,
               style: TextStyle(
-                color: granted ? c.textSecondary : c.textTertiary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+                color: granted ? c.textPrimary : c.textTertiary,
+                fontSize: 13.5,
+                fontWeight: granted ? FontWeight.w600 : FontWeight.w500,
               ),
             ),
             const SizedBox(width: 6),

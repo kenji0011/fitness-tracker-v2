@@ -209,12 +209,11 @@ void main() {
 
         expect(find.text('Workout Complete'), findsOneWidget);
         expect(find.byType(TempoHairlineStatGrid), findsOneWidget);
-        expect(find.byType(TempoSubtleHalftoneOverlay), findsOneWidget);
-        expect(find.byType(TempoInvertedPill), findsOneWidget);
+        expect(find.byType(TempoSubtleHalftoneOverlay), findsNothing);
+        expect(find.byType(TempoInvertedPill), findsNothing);
         expect(find.text('32:15'), findsOneWidget);
         expect(find.text('285'), findsOneWidget);
-        expect(find.text('1 New Personal Record'), findsOneWidget);
-        expect(find.text('4 exercise set logs saved'), findsOneWidget);
+        expect(find.text('1 PR · 4 sets logged'), findsOneWidget);
 
         // Cleanly dismiss sheet before test teardown
         await tester.tap(find.text('Done'));

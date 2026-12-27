@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -78,17 +77,6 @@ class _FitnessJourneyDetailScreenState
       muscularEnduranceJourneyId => c.exerciseGreen,
       healthWellnessJourneyId => c.bodyCyan,
       _ => c.accent,
-    };
-  }
-
-  IconData _resolveJourneyIcon() {
-    return switch (widget.journeyId) {
-      weightLossJourneyId => CupertinoIcons.flame_fill,
-      cardioJourneyId => CupertinoIcons.heart_fill,
-      strengthPowerJourneyId => CupertinoIcons.bolt_fill,
-      muscularEnduranceJourneyId => CupertinoIcons.timer,
-      healthWellnessJourneyId => CupertinoIcons.sparkles,
-      _ => CupertinoIcons.flame_fill,
     };
   }
 
@@ -179,7 +167,6 @@ class _FitnessJourneyDetailScreenState
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final accent = _resolveAccent(c);
-    final journeyIcon = _resolveJourneyIcon();
     final workouts = _workouts;
     final pct = (_snapshot?.progressPercent ?? 0).clamp(0.0, 100.0);
     final completedCount = _snapshot?.completedWorkoutsCount ?? 0;
@@ -220,7 +207,12 @@ class _FitnessJourneyDetailScreenState
               showBackButton: true,
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(18, 6, 18, 42),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                6,
+                18,
+                MediaQuery.paddingOf(context).bottom + 28,
+              ),
               sliver: SliverList.list(
                 children: [
                   // 1. Solid Nutrition-Style Journey Hero Deck with subtle dotted accent
@@ -232,204 +224,134 @@ class _FitnessJourneyDetailScreenState
                       padding: EdgeInsets.zero,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(24),
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: TempoSubtleHalftoneOverlay(
-                                color: accent,
-                                cellSize: 10.5,
-                                dotRadius: 1.0,
-                                opacity: c.isDark ? 0.78 : 0.68,
-                                center: const Alignment(0.86, -0.78),
-                                elliptical: true,
-                                radiusFactor: 0.74,
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(18),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Container(
-                                        width: 46,
-                                        height: 46,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: accent.withValues(
-                                            alpha: c.isDark ? 0.22 : 0.14,
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          statusLabel,
+                                          style: TextStyle(
+                                            color: c.textPrimary,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: -0.25,
                                           ),
                                         ),
-                                        child: Icon(
-                                          journeyIcon,
-                                          color: accent,
-                                          size: 22,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 9,
-                                                vertical: 3.5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: accent.withValues(
-                                                  alpha: c.isDark ? 0.20 : 0.12,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(99),
-                                              ),
-                                              child: Text(
-                                                statusLabel,
-                                                style: TextStyle(
-                                                  color: accent,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
+                                        if (widget.journeySubtitle
+                                            .isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            widget.journeySubtitle,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: c.textSecondary,
+                                              fontSize: 13.5,
+                                              height: 1.38,
                                             ),
-                                            if (widget.journeySubtitle
-                                                .isNotEmpty) ...[
-                                              const SizedBox(height: 5),
-                                              Text(
-                                                widget.journeySubtitle,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: c.textSecondary,
-                                                  fontSize: 13,
-                                                  height: 1.35,
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      // Animated Circular Progress Ring
-                                      TweenAnimationBuilder<double>(
-                                        tween: Tween<double>(
-                                          begin: 0,
-                                          end: (pct / 100.0).clamp(0.0, 1.0),
-                                        ),
-                                        duration: progressDur,
-                                        curve: Curves.easeOutCubic,
-                                        builder: (_, v, __) => SizedBox(
-                                          width: 62,
-                                          height: 62,
-                                          child: Stack(
-                                            alignment: Alignment.center,
-                                            children: [
-                                              CustomPaint(
-                                                size: const Size.square(62),
-                                                painter:
-                                                    _JourneyProgressRingPainter(
-                                                  progress: v,
-                                                  trackColor: c.divider,
-                                                  activeColor: accent,
-                                                ),
-                                              ),
-                                              Text(
-                                                '${(v * 100).round()}%',
-                                                style: TextStyle(
-                                                  color: c.textPrimary,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w800,
-                                                  letterSpacing: -0.4,
-                                                  fontFeatures: const [
-                                                    FontFeature.tabularFigures(),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
                                           ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 16),
-
-                                  // Clean Hairline-Divided Metrics Trio
-                                  TempoHairlineStatGrid(
-                                    cells: [
-                                      TempoStatCell(
-                                        label: 'Completed',
-                                        value:
-                                            '$completedCount/${workouts.length}',
-                                      ),
-                                      TempoStatCell(
-                                        label: 'Duration',
-                                        value: '$totalMins',
-                                        unit: 'min',
-                                      ),
-                                      TempoStatCell(
-                                        label: 'Exercises',
-                                        value: '$totalExercises',
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-
-                                  // Smooth Progress Bar
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(99),
-                                    child: TweenAnimationBuilder<double>(
-                                      tween: Tween<double>(
-                                        begin: 0,
-                                        end: (pct / 100.0).clamp(0.0, 1.0),
-                                      ),
-                                      duration: progressDur,
-                                      curve: Curves.easeOutCubic,
-                                      builder: (_, v, __) =>
-                                          LinearProgressIndicator(
-                                        value: v,
-                                        minHeight: 5.5,
-                                        backgroundColor: c.divider,
-                                        valueColor:
-                                            AlwaysStoppedAnimation<Color>(
-                                          accent,
-                                        ),
-                                      ),
+                                        ],
+                                      ],
                                     ),
                                   ),
-                                  const SizedBox(height: 16),
-
-                                  // Morph-Anchored Bouncy Primary CTA
-                                  KeyedSubtree(
-                                    key: _ctaButtonKey,
-                                    child: TempoBouncyButton(
-                                      height: 52,
-                                      backgroundColor: accent,
-                                      onPressed:
-                                          _loading ? null : _startOrSelectJourney,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
+                                  const SizedBox(width: 14),
+                                  // Animated Circular Progress Ring (single progress indicator)
+                                  TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(
+                                      begin: 0,
+                                      end: (pct / 100.0).clamp(0.0, 1.0),
+                                    ),
+                                    duration: progressDur,
+                                    curve: Curves.easeOutCubic,
+                                    builder: (_, v, __) => SizedBox(
+                                      width: 60,
+                                      height: 60,
+                                      child: Stack(
+                                        alignment: Alignment.center,
                                         children: [
-                                          const Icon(
-                                            CupertinoIcons.play_fill,
-                                            color: Colors.white,
-                                            size: 15,
+                                          CustomPaint(
+                                            size: const Size.square(60),
+                                            painter:
+                                                _JourneyProgressRingPainter(
+                                              progress: v,
+                                              trackColor: c.divider,
+                                              activeColor: c.accent,
+                                            ),
                                           ),
-                                          const SizedBox(width: 8),
-                                          Text(ctaLabel),
+                                          Text(
+                                            '${(v * 100).round()}%',
+                                            style: TextStyle(
+                                              color: c.textPrimary,
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: -0.4,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 16),
+
+                              // Clean Hairline-Divided Metrics Trio
+                              TempoHairlineStatGrid(
+                                cells: [
+                                  TempoStatCell(
+                                    label: 'Completed',
+                                    value:
+                                        '$completedCount/${workouts.length}',
+                                  ),
+                                  TempoStatCell(
+                                    label: 'Duration',
+                                    value: '$totalMins',
+                                    unit: 'min',
+                                  ),
+                                  TempoStatCell(
+                                    label: 'Exercises',
+                                    value: '$totalExercises',
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+
+                              // Morph-Anchored Bouncy Primary CTA (unified Tempo Orange)
+                              KeyedSubtree(
+                                key: _ctaButtonKey,
+                                child: TempoBouncyButton(
+                                  height: 52,
+                                  onPressed:
+                                      _loading ? null : _startOrSelectJourney,
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.center,
+                                    children: [
+                                      const Icon(
+                                        Icons.play_arrow_rounded,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(ctaLabel),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -451,27 +373,13 @@ class _FitnessJourneyDetailScreenState
                           ),
                         ),
                         const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(
-                              alpha: c.isDark ? 0.18 : 0.11,
-                            ),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            '${workouts.length} ${workouts.length == 1 ? 'session' : 'sessions'}',
-                            style: TextStyle(
-                              color: accent,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                        Text(
+                          '${workouts.length} ${workouts.length == 1 ? 'session' : 'sessions'}',
+                          style: TextStyle(
+                            color: c.textSecondary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -547,38 +455,33 @@ class _JourneyWorkoutCard extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          // Circular Step / Checkmark Medallion
+          // Circular Step / Checkmark Medallion (borderless)
           AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            width: 40,
-            height: 40,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isCompleted
-                  ? accent
-                  : (isNext
-                      ? accent.withValues(alpha: c.isDark ? 0.22 : 0.14)
-                      : (c.isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.black.withValues(alpha: 0.05))),
-              border: isNext && !isCompleted
-                  ? Border.all(color: accent.withValues(alpha: 0.50), width: 1.2)
-                  : null,
+                  ? c.textPrimary
+                  : (isNext ? c.accentSoft : c.searchBg),
             ),
             child: Center(
               child: isCompleted
-                  ? const Icon(
-                      CupertinoIcons.checkmark_alt,
-                      color: Colors.white,
+                  ? Icon(
+                      Icons.check_rounded,
+                      color: c.card,
                       size: 18,
                     )
                   : Text(
                       numStr,
                       style: TextStyle(
-                        color: isNext ? accent : c.textSecondary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        color: isNext
+                            ? (c.isDark ? c.accent : const Color(0xFFB94000))
+                            : c.textSecondary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -586,111 +489,44 @@ class _JourneyWorkoutCard extends StatelessWidget {
           ),
           const SizedBox(width: 13),
 
-          // Title & Clean Meta Tags (zero bullets)
+          // Title & Single Typographic Metadata Line (no tag-pill soup)
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        workout.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.textPrimary,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.25,
-                        ),
-                      ),
-                    ),
-                    if (isNext || isCompleted) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7.5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(
-                            alpha: c.isDark ? 0.22 : 0.13,
-                          ),
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          isCompleted ? 'Done' : 'Up Next',
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                Text(
+                  workout.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.25,
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    _SessionTag(label: workout.duration, c: c),
-                    _SessionTag(
-                      label: '${workout.exerciseList.length} exercises',
-                      c: c,
-                    ),
-                    _SessionTag(label: workout.level, c: c),
-                  ],
+                const SizedBox(height: 3),
+                Text(
+                  '${workout.duration} · ${workout.exerciseList.length} exercises · ${workout.level}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-
-          // Circular Liquid Glass Action Indicator
-          TempoGlassCircleButton(
-            size: 36,
-            enableBlur: false,
-            tooltip: 'Open ${workout.title}',
-            icon: Icon(
-              isNext ? CupertinoIcons.play_fill : CupertinoIcons.chevron_right,
-              size: isNext ? 14 : 15,
-              color: isNext ? accent : c.textSecondary,
-            ),
-            onPressed: onTap,
+          const SizedBox(width: 8),
+          Icon(
+            isNext ? Icons.play_arrow_rounded : Icons.chevron_right_rounded,
+            size: 20,
+            color: isNext ? c.accent : c.textTertiary,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SessionTag extends StatelessWidget {
-  final String label;
-  final AppColors c;
-
-  const _SessionTag({required this.label, required this.c});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: c.isDark
-            ? Colors.white.withValues(alpha: 0.065)
-            : Colors.black.withValues(alpha: 0.045),
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: c.textSecondary,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
       ),
     );
   }

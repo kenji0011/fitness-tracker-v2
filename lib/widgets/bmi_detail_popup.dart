@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import '../models/local_profile.dart';
 import '../theme/app_colors.dart';
 import 'ios_stretch_sheet.dart';
-import 'liquid_glass_surface.dart';
 
 /// Displays the animated BMI breakdown popup using Tempo's iOS spring
 /// & upward rubber-band stretch sheet.
@@ -18,7 +17,7 @@ Future<void> showBmiDetailPopup({
   final c = AppColors.of(context, listen: false);
   return showTempoSheet<void>(
     context: context,
-    backgroundColor: c.isDark ? const Color(0xFF141416) : c.card,
+    backgroundColor: c.card,
     borderRadius: 28,
     showDragHandle: true,
     builder: (_) => _BmiDetailPopupBody(bmi: bmi),
@@ -53,18 +52,18 @@ class _BmiDetailPopupBody extends StatelessWidget {
 
   String get _adviceText {
     if (bmi <= 0) {
-      return 'Add your height in Profile and log a weight entry to calculate your BMI.';
+      return 'Add your height in Profile and log a weight entry to calculate BMI.';
     }
     if (bmi < 18.5) {
-      return 'Your BMI is below the normal range. Focus on balanced, nutrient-rich meals and consistent strength training.';
+      return 'Below the typical range — prioritize nutrient-dense meals and strength training.';
     }
     if (bmi < 24.0) {
-      return "With a normal BMI, it's recommended to maintain healthy eating and exercise habits.";
+      return 'Within the normal range — keep up balanced meals and steady activity.';
     }
     if (bmi < 28.0) {
-      return 'Your BMI is slightly above the normal range. Regular cardio and mindful nutrition can help bring it closer to normal.';
+      return 'Slightly above the normal range — regular cardio and mindful portions help.';
     }
-    return 'Your BMI is above the recommended range. Consistent daily movement and balanced nutrition will steadily improve your trend.';
+    return 'Above the recommended range — consistent daily movement steadily improves your trend.';
   }
 
   double get _normalizedMarkerPosition {
@@ -302,36 +301,28 @@ class _BmiDetailPopupBody extends StatelessWidget {
             children: [
               Expanded(
                 flex: _flexLow,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.center,
+                child: Center(
                   child: _LegendItem(color: _lowBlue, label: 'Low'),
                 ),
               ),
               SizedBox(width: 2.5),
               Expanded(
                 flex: _flexNormal,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.center,
+                child: Center(
                   child: _LegendItem(color: _normalGreen, label: 'Normal'),
                 ),
               ),
               SizedBox(width: 2.5),
               Expanded(
                 flex: _flexHigh,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.center,
+                child: Center(
                   child: _LegendItem(color: _highYellow, label: 'High'),
                 ),
               ),
               SizedBox(width: 2.5),
               Expanded(
                 flex: _flexVeryHigh,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.center,
+                child: Center(
                   child: _LegendItem(color: _veryHighOrange, label: 'Very high'),
                 ),
               ),
@@ -348,26 +339,7 @@ class _BmiDetailPopupBody extends StatelessWidget {
               height: 1.45,
             ),
           ),
-
-          const SizedBox(height: 22),
-
-          TempoLiquidButton(
-            primary: false,
-            height: 50,
-            borderRadius: 999,
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              Navigator.of(context).pop();
-            },
-            child: Text(
-              'Collapse',
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: 15.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+          const SizedBox(height: 6),
         ],
       ),
     );
@@ -412,14 +384,14 @@ class _LegendItem extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 10,
-          height: 10,
+          width: 8,
+          height: 8,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(3),
+            borderRadius: BorderRadius.circular(2.5),
           ),
         ),
-        const SizedBox(width: 7),
+        const SizedBox(width: 5),
         Flexible(
           child: Text(
             label,
@@ -427,7 +399,7 @@ class _LegendItem extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: c.textSecondary,
-              fontSize: 13,
+              fontSize: 11.5,
               fontWeight: FontWeight.w500,
             ),
           ),

@@ -25,7 +25,6 @@ import 'package:tempo_fitness/screens/progress_share_screen.dart';
 import 'package:tempo_fitness/screens/progress_tracking_screen.dart';
 import 'package:tempo_fitness/screens/sleep_detail_screen.dart';
 import 'package:tempo_fitness/screens/tempo_shell_screen.dart';
-import 'package:tempo_fitness/screens/terms_and_conditions_screen.dart';
 import 'package:tempo_fitness/screens/water_detail_screen.dart';
 import 'package:tempo_fitness/screens/weight_detail_screen.dart';
 import 'package:tempo_fitness/screens/workout_detail_screen.dart';
@@ -357,7 +356,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Recovery'));
     await tester.pumpAndSettle();
-    expect(find.text('Muscle Recovery'), findsOneWidget);
+    expect(find.text('Readiness'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('interactive_3d_anatomy_stage')),
       findsOneWidget,
@@ -370,7 +369,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Double-tap the 3D anatomy to zoom in & show zoom reset pill
+    // Double-tap the 3D anatomy to zoom in smoothly without errors
     final stageCenter = tester.getCenter(
       find.byKey(const ValueKey('interactive_3d_anatomy_stage')),
     );
@@ -378,7 +377,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tapAt(stageCenter);
     await tester.pumpAndSettle();
-    expect(find.text('2.3×'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     // Switch to PRs tab and expand Bench Press PR card
     await tester.tap(find.text('PRs'));
@@ -438,19 +437,22 @@ void main() {
     expect(find.text('Workouts'), findsOneWidget);
     expect(find.text('Journeys'), findsOneWidget);
     expect(find.text('Custom'), findsOneWidget);
-    expect(find.text('History'), findsOneWidget);
+    // Redundant inline History card is omitted; History lives in the top header button
+    expect(find.text('History'), findsNothing);
+    expect(find.byTooltip('Workout history'), findsOneWidget);
     expect(find.text('Training indices'), findsNothing);
 
-    // Switch to Journeys tab and verify guided journeys appear
+    // Switch to Journeys tab and verify guided journeys appear without marketing subtitles
     await tester.tap(find.text('Journeys'));
     await tester.pumpAndSettle();
     expect(find.text('Weight Loss'), findsOneWidget);
     expect(find.text('Strength & Power'), findsOneWidget);
+    expect(find.text('High-burn HIIT & metabolic conditioning'), findsNothing);
 
-    // Switch to Custom tab and verify Create Custom Workout CTA appears
+    // Switch to Custom tab and verify Create Routine CTA appears
     await tester.tap(find.text('Custom'));
     await tester.pumpAndSettle();
-    expect(find.text('Create Custom Workout'), findsOneWidget);
+    expect(find.text('Create Routine'), findsOneWidget);
 
     await themeProvider.toggleTheme(true);
     await tester.pumpAndSettle();
@@ -628,8 +630,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ken ji'), findsOneWidget);
-    expect(find.text('Male | 173cm | 61.0kg | 21'), findsOneWidget);
-    // Section headers and Progress photos are removed for a single unified settings card
+    expect(find.text('Male · 173 cm · 61.0 kg · 21'), findsOneWidget);
+    expect(find.byTooltip('Edit profile'), findsOneWidget);
+    // Daily goals hairline trio renders inside the minimal identity card
+    expect(find.text('CALORIES'), findsOneWidget);
+    expect(find.text('STEPS'), findsOneWidget);
+    expect(find.text('ACTIVITY'), findsOneWidget);
+    // Section headers and Progress photos are omitted for minimal calm cards
     expect(find.text('PREFERENCES'), findsNothing);
     expect(find.text('DATA & MEDIA'), findsNothing);
     expect(find.text('SECURITY & PRIVACY'), findsNothing);
@@ -645,24 +652,6 @@ void main() {
     expect(find.byIcon(CupertinoIcons.add), findsNothing);
 
     await tester.scrollUntilVisible(
-      find.text('Privacy & terms'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-
-    // Privacy & Terms has no bullet points or 100% text
-    await tester.tap(find.text('Privacy & terms'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TermsAndConditionsScreen), findsOneWidget);
-    expect(find.text('On-Device Privacy'), findsOneWidget);
-    expect(find.text('Permissions & Network Access'), findsOneWidget);
-    expect(find.textContaining('100%'), findsNothing);
-    expect(find.textContaining('•'), findsNothing);
-    await tester.tap(find.byType(TempoBackChevron));
-    await tester.pumpAndSettle();
-
-    await tester.scrollUntilVisible(
       find.text('About Tempo'),
       200,
       scrollable: find.byType(Scrollable).first,
@@ -674,18 +663,27 @@ void main() {
     expect(find.text(kTempoDisplayVersion), findsNothing);
     expect(kTempoDisplayVersion.endsWith(' - R'), isTrue);
 
-    // About Tempo hosts single version display, Check for updates, Auto-updates, and compact 2x2 highlights
+    // About Tempo hosts version display and Check for updates
     await tester.tap(find.text('About Tempo'));
     await tester.pumpAndSettle();
     expect(find.byType(AboutAppScreen), findsOneWidget);
+    expect(find.text('About this app'), findsOneWidget);
     expect(find.text('Tempo'), findsOneWidget);
-    expect(find.text('Private, offline-first fitness tracking.'), findsOneWidget);
     expect(find.textContaining('Rust Native'), findsNothing);
     expect(find.text('Check for updates'), findsOneWidget);
-    expect(find.text('Auto-updates'), findsOneWidget);
-    expect(find.text(kTempoDisplayVersion), findsOneWidget);
+    expect(find.textContaining('Version:'), findsOneWidget);
     await tester.tap(find.byType(TempoBackChevron));
     await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Delete local profile'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Change 4-digit PIN'), findsOneWidget);
+    expect(find.text('Lock profile'), findsOneWidget);
+    expect(find.text('Delete local profile'), findsOneWidget);
 
     await themeProvider.toggleTheme(true);
     await tester.pumpAndSettle();
@@ -724,8 +722,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(Image), findsNothing);
-    expect(find.text('Rest between exercises'), findsOneWidget);
+    expect(find.text('Rest'), findsOneWidget);
     expect(find.text('Start Workout'), findsOneWidget);
     expect(find.text('Session timer'), findsNothing);
 
@@ -743,14 +740,12 @@ void main() {
     await tester.tap(find.text('Skip'));
     await tester.pump(const Duration(milliseconds: 950));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('In progress'), findsOneWidget);
-    expect(find.text('Pause'), findsOneWidget);
     expect(find.text('Mark Done'), findsWidgets);
 
     // Tap Mark Done immediately -> verifies exercise and launches automatic Rest Break
     await tester.tap(find.text('Mark Done').first);
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('Catch your breath'), findsOneWidget);
+    expect(find.text('REST'), findsOneWidget);
 
     // Open Exit sheet cleanly & switch to Workout Preview
     await tester.tap(find.byTooltip('Session menu'));
@@ -760,7 +755,7 @@ void main() {
     await tester.tap(find.text('View Workout Preview'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Return to Pocket Trainer'), findsWidgets);
+    expect(find.text('Return to Pocket Trainer'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await db.deleteProfile(profile.id);
@@ -868,28 +863,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Weight'), findsOneWidget);
-    expect(find.text('Latest'), findsOneWidget);
+    expect(find.text('Latest'), findsWidgets);
     expect(find.text('Week'), findsOneWidget);
-    expect(find.text('Weight management'), findsOneWidget);
-    expect(find.text('61.75'), findsOneWidget);
-    expect(find.text('+0.20 kg'), findsOneWidget);
-    expect(find.text('Body composition'), findsOneWidget);
-    expect(find.text('Data source'), findsOneWidget);
+    expect(find.text('61.8'), findsWidgets);
     expect(find.text('Add data'), findsNothing);
 
     await tester.scrollUntilVisible(
-      find.text('About'),
+      find.text('About weight & BMI'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('About'), findsOneWidget);
+    expect(find.text('About weight & BMI'), findsOneWidget);
 
-    // Data source sheet should not show "Local on-device"
-    await tester.tap(find.text('Data source'));
-    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Data source'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Data source'), findsOneWidget);
     expect(find.text('Local on-device'), findsNothing);
-    await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
 
     // Switch to M tab -> shows trend chart cleanly
     await tester.tap(find.text('M'));
@@ -916,14 +908,12 @@ void main() {
     expect(find.text('Day'), findsOneWidget);
     expect(find.text('Week'), findsOneWidget);
     expect(find.text('Month'), findsOneWidget);
-    expect(find.text('Year'), findsOneWidget);
+    expect(find.text('Year'), findsNothing);
 
-    // Switch to Month view & pick current month to return
+    // Switch to Month view & return cleanly
     await tester.tap(find.text('Month'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Year'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('${DateTime.now().year}').last);
+    await tester.tap(find.byType(TempoBackChevron));
     await tester.pumpAndSettle();
     expect(find.text('Weight'), findsOneWidget);
 
@@ -947,10 +937,10 @@ void main() {
     // Back on Weight screen with lb displayed
     expect(find.text('Weight'), findsOneWidget);
     expect(find.text('lb'), findsWidgets);
-    expect(find.text('136.14'), findsOneWidget);
+    expect(find.text('136.1'), findsWidgets);
 
-    // Tap Body composition card -> opens clean BMI popup with spectrum bar (no BMI trend graph)
-    await tester.tap(find.text('Body composition'));
+    // Tap BMI summary cell -> opens clean BMI popup with spectrum bar (no redundant Collapse button)
+    await tester.tap(find.text('BMI'));
     await tester.pumpAndSettle();
     expect(find.text('Level'), findsOneWidget);
     expect(find.text('Normal'), findsWidgets);
@@ -958,10 +948,10 @@ void main() {
     expect(find.text('24'), findsOneWidget);
     expect(find.text('28'), findsOneWidget);
     expect(find.text('BMI trend'), findsNothing);
-    expect(find.text('Collapse'), findsOneWidget);
+    expect(find.text('Collapse'), findsNothing);
 
-    // Dismiss via Collapse button
-    await tester.tap(find.text('Collapse'));
+    // Dismiss via scrim tap
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(find.text('Collapse'), findsNothing);
 
@@ -1074,18 +1064,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sleep'), findsOneWidget);
-    expect(find.text('Sleep duration'), findsOneWidget);
-    expect(find.text('7.5'), findsOneWidget);
-    expect(find.text('Average sleep'), findsOneWidget);
+    expect(find.text('Latest'), findsWidgets);
+    expect(find.text('7.5'), findsWidgets);
     expect(find.text('Add data'), findsNothing);
 
     await tester.scrollUntilVisible(
-      find.text('Sleep quality'),
+      find.text('About sleep'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Sleep quality'), findsOneWidget);
-    expect(find.text('Optimal'), findsOneWidget);
+    expect(find.text('About sleep'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Data source'),
@@ -1093,13 +1081,6 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Data source'), findsOneWidget);
-
-    await tester.scrollUntilVisible(
-      find.text('About'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('About'), findsOneWidget);
 
     // Open History Calendar via top date tap
     await tester.tap(find.byIcon(Icons.arrow_drop_down_rounded));
@@ -1113,7 +1094,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('All data'), findsNothing);
     expect(find.text('Add data'), findsOneWidget);
-    expect(find.text('Sleep goal'), findsOneWidget);
+    expect(find.text('Sleep goal'), findsWidgets);
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
 
@@ -1212,21 +1193,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Progress Album'), findsOneWidget);
-    expect(find.text('Add First Photo'), findsOneWidget);
+    expect(find.text('Add Photo'), findsOneWidget);
 
-    await tester.tap(find.text('Add First Photo'));
+    await tester.tap(find.text('Add Photo'));
     await tester.pumpAndSettle();
     expect(find.text('Add progress photo'), findsOneWidget);
     expect(find.text('Take photo'), findsOneWidget);
     expect(find.text('Choose from gallery'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
     // Top-right + button opens the same Android bottom sheet
     await tester.tap(find.byIcon(CupertinoIcons.add));
     await tester.pumpAndSettle();
     expect(find.text('Add progress photo'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
     // 2. PhotoEditingScreen (Save Photo) redesigned preview & buttons
@@ -1333,20 +1314,25 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Steps'), findsWidgets);
-    expect(find.text('Latest'), findsOneWidget);
+    expect(find.text('Latest'), findsWidgets);
     expect(find.text('Week'), findsOneWidget);
     expect(find.text('Live step counter'), findsOneWidget);
-    expect(find.text('Data source'), findsOneWidget);
     expect(find.text('Local on-device history'), findsNothing);
     expect(find.text('Add data'), findsNothing);
-    expect(find.text('About Steps'), findsNothing);
 
     await tester.scrollUntilVisible(
-      find.text('About'),
+      find.text('About steps'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('About'), findsOneWidget);
+    expect(find.text('About steps'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Data source'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Data source'), findsOneWidget);
 
     // Popover menu on + button holds Add data & Daily goal (no All data or About).
     await tester.tap(find.byIcon(CupertinoIcons.add));
@@ -1357,25 +1343,22 @@ void main() {
     await tester.tapAt(const Offset(20, 20));
     await tester.pumpAndSettle();
 
-    // Tapping About opens the minimal About sheet explaining what Steps is.
-    await tester.tap(find.text('About'));
+    // Tapping About steps opens the full-screen AboutMetricScreen explaining Steps.
+    await tester.tap(find.text('About steps'));
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Steps count the total strides'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Close'));
+    expect(find.text('About steps'), findsOneWidget);
+    await tester.tap(find.byType(TempoBackChevron));
     await tester.pumpAndSettle();
 
-    // Verify Calories and Activity pages also render separate minimal About cards cleanly.
+    // Verify Calories and Activity pages also render their About cards cleanly.
     for (final entry in const [
       (
         kind: TempoMetricKind.calories,
-        snippet: 'Active calories measure the energy',
+        linkLabel: 'About calories',
       ),
       (
         kind: TempoMetricKind.minutes,
-        snippet: 'Activity time measures the minutes',
+        linkLabel: 'Learn more',
       ),
     ]) {
       await tester.pumpWidget(
@@ -1393,21 +1376,16 @@ void main() {
 
       expect(find.text('Local on-device history'), findsNothing);
       expect(find.text('Add data'), findsNothing);
-      expect(find.text('About Calories'), findsNothing);
-      expect(find.text('About Activity'), findsNothing);
 
       await tester.scrollUntilVisible(
-        find.text('About'),
+        find.text(entry.linkLabel),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('About'), findsOneWidget);
-      await tester.tap(find.text('About'));
+      expect(find.text(entry.linkLabel), findsOneWidget);
+      await tester.tap(find.text(entry.linkLabel));
       await tester.pumpAndSettle();
-      expect(find.textContaining(entry.snippet), findsOneWidget);
-      expect(find.text('Active vs. resting burn'), findsNothing);
-      expect(find.text('Flexible daily goal'), findsNothing);
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.byType(TempoBackChevron));
       await tester.pumpAndSettle();
     }
 
@@ -1448,9 +1426,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Water'), findsOneWidget);
-    expect(find.text('+250 ml'), findsNothing);
-    expect(find.text('+500 ml'), findsNothing);
-    expect(find.text('+750 ml'), findsNothing);
+    expect(find.text('+250 ml'), findsOneWidget);
+    expect(find.text('+500 ml'), findsOneWidget);
+    expect(find.text('+750 ml'), findsOneWidget);
 
     // Verify unified Water UI: + popover without All data, separate Data source & About cards
     await tester.tap(find.byIcon(CupertinoIcons.add));
@@ -1462,11 +1440,17 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('About'),
+      find.text('About hydration'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('About'), findsOneWidget);
+    expect(find.text('About hydration'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Data source'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Data source'), findsOneWidget);
 
     // Unsupported metric types stay rejected in parity with Rust SQLite
@@ -1550,8 +1534,6 @@ void main() {
               child: StreakHeatmapCard(
                 dailyHistory: [],
                 workoutDayKeys: {},
-                currentStreak: 3,
-                longestStreak: 7,
               ),
             ),
           ),
@@ -1577,7 +1559,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Custom Workout'), findsWidgets);
     expect(find.text('Routine name'), findsOneWidget);
-    expect(find.byIcon(CupertinoIcons.checkmark_alt), findsOneWidget);
+    expect(find.text('Save Routine'), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.checkmark_alt), findsNothing);
     expect(tester.takeException(), isNull);
 
     await db.deleteProfile(profile.id);
@@ -2245,16 +2228,16 @@ void main() {
     await tester.tap(find.text('Open Update'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Update Available'), findsOneWidget);
+    expect(find.text('Update available'), findsOneWidget);
     expect(find.textContaining('V2.1.0 - R'), findsOneWidget);
     expect(find.text('Update now'), findsOneWidget);
-    expect(find.text('Later'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
     expect(find.text('Skip version'), findsOneWidget);
 
-    // Dismiss via Later button
-    await tester.tap(find.text('Later'));
+    // Dismiss via Not now button
+    await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
-    expect(find.text('Update Available'), findsNothing);
+    expect(find.text('Update available'), findsNothing);
   });
 
   testWidgets(
@@ -2320,7 +2303,7 @@ void main() {
 
     await tester.tap(find.text('Trigger Notice'));
     await tester.pumpAndSettle();
-    expect(find.text('Step Counter Accuracy'), findsOneWidget);
+    expect(find.text('Step counter accuracy'), findsOneWidget);
     expect(find.text('Offline motion sensor estimate'), findsNothing);
     expect(find.byIcon(CupertinoIcons.xmark), findsNothing);
     expect(find.text('Cancel'), findsOneWidget);
@@ -2464,15 +2447,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Customize'));
     await tester.pumpAndSettle();
-    expect(find.text('Customize Template'), findsOneWidget);
+    expect(find.text('LAYOUT STYLE'), findsOneWidget);
 
-    final expandedSheetTop = tester.getTopLeft(find.text('Customize Template')).dy;
+    final expandedSheetTop = tester.getTopLeft(find.text('LAYOUT STYLE')).dy;
 
     // Tapping a Layout Style lowers the sheet into Layout Preview Peek so the
     // live poster above stays unobstructed while comparing layouts.
     await tester.tap(find.text('Centered'));
     await tester.pumpAndSettle();
-    final peekingSheetTop = tester.getTopLeft(find.text('Customize Template')).dy;
+    final peekingSheetTop = tester.getTopLeft(find.text('LAYOUT STYLE')).dy;
     expect(peekingSheetTop, greaterThan(expandedSheetTop + 80));
     expect(find.text('Classic'), findsOneWidget);
     expect(find.text('Minimal'), findsOneWidget);
@@ -2482,21 +2465,21 @@ void main() {
     await tester.tap(find.byTooltip('Expand options'));
     await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(find.text('Customize Template')).dy,
+      tester.getTopLeft(find.text('LAYOUT STYLE')).dy,
       lessThan(peekingSheetTop - 80),
     );
 
     await tester.tap(find.text('Water'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done'));
+    await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
     // Save custom template locally and verify persistence via ShareTemplateService
     await tester.tap(find.text('Template'));
     await tester.pumpAndSettle();
-    expect(find.text('Save Template Locally'), findsOneWidget);
+    expect(find.text('Save template'), findsWidgets);
     await tester.enterText(find.byType(TextField), 'Morning Run');
-    await tester.tap(find.text('Save template'));
+    await tester.tap(find.text('Save template').last);
     await tester.pumpAndSettle();
 
     final stored = await ShareTemplateService.loadTemplates(profile.id);

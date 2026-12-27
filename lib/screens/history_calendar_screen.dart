@@ -293,7 +293,12 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     return ListView.builder(
       key: ValueKey('calendar_mode_$_modeIndex'),
       controller: _monthScrollCtrl,
-      padding: const EdgeInsets.fromLTRB(12, 18, 12, 40),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        18,
+        12,
+        MediaQuery.paddingOf(context).bottom + 28,
+      ),
       itemCount: _months.length,
       itemBuilder: (context, index) {
         final monthStart = _months[index];

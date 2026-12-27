@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:jiggicons/jiggicons.dart';
 import 'package:provider/provider.dart';
 
 import '../models/local_profile.dart';
@@ -18,7 +17,6 @@ import '../services/tempo_rust_db.dart';
 import '../theme/app_colors.dart';
 import '../widgets/ios_stretch_sheet.dart';
 import '../widgets/liquid_glass_surface.dart';
-import '../widgets/tempo_jigg_icon.dart';
 import '../widgets/tempo_morph_route.dart';
 import '../widgets/tempo_sliver_header.dart';
 import '../widgets/tempo_spring_physics.dart';
@@ -163,52 +161,18 @@ class _ProgressAlbumScreenState extends State<ProgressAlbumScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: mc.moveRed.withValues(
-                        alpha: mc.isDark ? 0.22 : 0.13,
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      CupertinoIcons.trash_fill,
-                      color: mc.moveRed,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Delete photo?',
-                      style: TextStyle(
-                        color: mc.textPrimary,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ),
-                  TempoGlassCircleButton(
-                    size: 34,
-                    enableBlur: false,
-                    enableRefraction: false,
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(ctx).pop(false),
-                    icon: Icon(
-                      CupertinoIcons.xmark,
-                      size: 15,
-                      color: mc.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
               Text(
-                'This removes the progress photo permanently from local device storage.',
+                'Delete photo?',
+                style: TextStyle(
+                  color: mc.textPrimary,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'This photo will be permanently deleted.',
                 style: TextStyle(
                   color: mc.textSecondary,
                   fontSize: 14,
@@ -286,198 +250,115 @@ class _ProgressAlbumScreenState extends State<ProgressAlbumScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: mc.accent.withValues(
-                        alpha: mc.isDark ? 0.22 : 0.13,
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      CupertinoIcons.camera_fill,
-                      color: mc.accent,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Add progress photo',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Stored privately on your phone',
-                          style: TextStyle(
-                            color: mc.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TempoGlassCircleButton(
-                    size: 34,
-                    enableBlur: false,
-                    enableRefraction: false,
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: Icon(
-                      CupertinoIcons.xmark,
-                      size: 15,
-                      color: mc.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              TempoLiquidButton(
-                primary: false,
-                borderRadius: 20,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 13,
-                ),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _addPhoto(ImageSource.camera);
-                },
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: mc.accent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Center(
-                        child: TempoJiggIcon(
-                          'camera',
-                          variant: JiggIconVariant.solid,
-                          size: 17,
-                          color: Colors.white,
-                          trigger: JiggIconTrigger.appear,
-                          fallbackIcon: CupertinoIcons.camera_fill,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Take photo',
-                            style: TextStyle(
-                              color: mc.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Capture a new check-in with camera',
-                            style: TextStyle(
-                              color: mc.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      CupertinoIcons.chevron_right,
-                      size: 15,
-                      color: mc.textTertiary,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              TempoLiquidButton(
-                primary: false,
-                borderRadius: 20,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 13,
-                ),
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  _addPhoto(ImageSource.gallery);
-                },
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF4B9EF7),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.photo_fill,
-                        color: Colors.white,
-                        size: 17,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Choose from gallery',
-                            style: TextStyle(
-                              color: mc.textPrimary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Pick an existing photo from your device',
-                            style: TextStyle(
-                              color: mc.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      CupertinoIcons.chevron_right,
-                      size: 15,
-                      color: mc.textTertiary,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              TempoLiquidButton(
-                primary: false,
-                height: 48,
-                borderRadius: 999,
-                onPressed: () => Navigator.of(ctx).pop(),
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
                 child: Text(
-                  'Cancel',
+                  'Add progress photo',
                   style: TextStyle(
                     color: mc.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
                   ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                decoration: BoxDecoration(
+                  color: mc.searchBg,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _addPhoto(ImageSource.camera);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 15,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.photo_camera_outlined,
+                                size: 20,
+                                color: mc.textPrimary,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Take photo',
+                                  style: TextStyle(
+                                    color: mc.textPrimary,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: mc.textTertiary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 0.7,
+                      indent: 48,
+                      color: mc.divider,
+                    ),
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _addPhoto(ImageSource.gallery);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 15,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.photo_library_outlined,
+                                size: 20,
+                                color: mc.textPrimary,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  'Choose from gallery',
+                                  style: TextStyle(
+                                    color: mc.textPrimary,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: mc.textTertiary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -561,83 +442,45 @@ class _ProgressAlbumScreenState extends State<ProgressAlbumScreen> {
               hasScrollBody: false,
               child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: AppleCard(
-                    borderRadius: 24,
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 60,
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: c.accent.withValues(
-                              alpha: c.isDark ? 0.18 : 0.10,
-                            ),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: TempoJiggIcon(
-                              'camera',
-                              variant: JiggIconVariant.duotone,
-                              size: 30,
-                              color: c.accent,
-                              trigger: JiggIconTrigger.appear,
-                              fallbackIcon: CupertinoIcons.photo_on_rectangle,
-                            ),
-                          ),
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.photo_library_outlined,
+                        size: 32,
+                        color: c.textTertiary,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'No progress photos yet',
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
                         ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Private On-Device Album',
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 18.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                          ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Photos stay privately on your device.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: c.textSecondary,
+                          fontSize: 14,
+                          height: 1.4,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Track your visual progress safely offline. Photos never leave your phone.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 14,
-                            height: 1.4,
-                          ),
+                      ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: 180,
+                        child: TempoBouncyButton(
+                          height: 46,
+                          onPressed: _showAddOptions,
+                          child: const Text('Add Photo'),
                         ),
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          height: 48,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: c.accent,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            ),
-                            onPressed: _showAddOptions,
-                            icon: const Icon(
-                              Icons.add_a_photo_outlined,
-                              size: 18,
-                            ),
-                            label: const Text(
-                              'Add First Photo',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1639,90 +1482,70 @@ class _ProgressPhotoViewerScreenState extends State<_ProgressPhotoViewerScreen>
                     ),
 
                     // Floating Theme-Adaptive Liquid Glass Bottom Metadata Dock
-                    // (slides offscreen via Positioned — zero Opacity around BackdropFilter)
-                    Positioned(
-                      bottom: lerpDouble(-180, bottomPad + 18, chromeT)!,
-                      left: 18,
-                      right: 18,
-                      child: IgnorePointer(
-                        ignoring: !showChromeNow,
-                        child: LiquidGlassSurface(
-                          borderRadius: 26,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 13,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 11,
-                                      vertical: 4.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.accent.withValues(
-                                        alpha: c.isDark ? 0.22 : 0.13,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      photo.category,
-                                      style: TextStyle(
-                                        color: c.accent,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Text(
-                                    DateFormat('h:mm a')
-                                        .format(photo.takenAt.toLocal()),
-                                    style: TextStyle(
-                                      color: c.textSecondary,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  if (photo.weightKg != null)
+                    // (only shown when weight or caption exists — category is already in top pill)
+                    if (photo.weightKg != null || photo.caption.isNotEmpty)
+                      Positioned(
+                        bottom: lerpDouble(-180, bottomPad + 18, chromeT)!,
+                        left: 18,
+                        right: 18,
+                        child: IgnorePointer(
+                          ignoring: !showChromeNow,
+                          child: LiquidGlassSurface(
+                            borderRadius: 24,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 13,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
                                     Text(
-                                      widget.formatWeight(photo.weightKg!),
+                                      DateFormat('h:mm a')
+                                          .format(photo.takenAt.toLocal()),
                                       style: TextStyle(
-                                        color: c.textPrimary,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.3,
+                                        color: c.textSecondary,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
                                         fontFeatures: const [
                                           FontFeature.tabularFigures(),
                                         ],
                                       ),
                                     ),
-                                ],
-                              ),
-                              if (photo.caption.isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                Text(
-                                  photo.caption,
-                                  style: TextStyle(
-                                    color: c.textSecondary,
-                                    fontSize: 13.5,
-                                    height: 1.4,
-                                  ),
+                                    const Spacer(),
+                                    if (photo.weightKg != null)
+                                      Text(
+                                        widget.formatWeight(photo.weightKg!),
+                                        style: TextStyle(
+                                          color: c.textPrimary,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.3,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
                                 ),
+                                if (photo.caption.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    photo.caption,
+                                    style: TextStyle(
+                                      color: c.textSecondary,
+                                      fontSize: 13.5,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 );
               },

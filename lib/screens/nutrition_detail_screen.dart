@@ -395,31 +395,21 @@ class _NutritionDetailScreenState extends State<NutritionDetailScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: calColor.withValues(
-                                        alpha: c.isDark ? 0.20 : 0.12,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      calDiff >= 0
-                                          ? '${NumberFormat('#,###').format(calDiff)} kcal remaining'
-                                          : '${NumberFormat('#,###').format(calDiff.abs())} kcal over target',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: calColor,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
+                                  Text(
+                                    calDiff >= 0
+                                        ? '${NumberFormat('#,###').format(calDiff)} kcal remaining'
+                                        : '${NumberFormat('#,###').format(calDiff.abs())} kcal over target',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: calDiff >= 0
+                                          ? c.textSecondary
+                                          : c.moveRed,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -536,7 +526,7 @@ class _NutritionDetailScreenState extends State<NutritionDetailScreen> {
                     Text(
                       weekday,
                       style: TextStyle(
-                        color: isSel ? c.accent : c.textTertiary,
+                        color: isSel ? c.textPrimary : c.textTertiary,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
@@ -737,45 +727,14 @@ class _NutritionDetailScreenState extends State<NutritionDetailScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
-              Text(
-                dayTitle,
-                style: TextStyle(
-                  color: c.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: () => _openLogMeal(),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: c.accent,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(CupertinoIcons.add, size: 14, color: Colors.white),
-                      SizedBox(width: 4),
-                      Text(
-                        'Log Meal',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          child: Text(
+            dayTitle,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -858,18 +817,22 @@ class _NutritionDetailScreenState extends State<NutritionDetailScreen> {
                         ),
                         const SizedBox(width: 8),
                         GestureDetector(
+                          behavior: HitTestBehavior.opaque,
                           onTap: () => _openLogMeal(slot: slot),
-                          child: Container(
-                            width: 26,
-                            height: 26,
-                            decoration: BoxDecoration(
-                              color: c.searchBg,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              CupertinoIcons.add,
-                              size: 14,
-                              color: c.textPrimary,
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: c.searchBg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: 16,
+                                color: c.textPrimary,
+                              ),
                             ),
                           ),
                         ),
@@ -942,12 +905,13 @@ class _NutritionDetailScreenState extends State<NutritionDetailScreen> {
         ),
         const SizedBox(width: 6),
         GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () => _deleteEntry(entry),
           child: Padding(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(8),
             child: Icon(
-              CupertinoIcons.trash,
-              size: 15,
+              Icons.delete_outline_rounded,
+              size: 18,
               color: c.textTertiary,
             ),
           ),
@@ -1225,8 +1189,8 @@ class _DailyTargetsSheetBodyState extends State<_DailyTargetsSheetBody> {
                       child: Text(
                         'Sync with macros ($_macroComputedKcal kcal)',
                         style: TextStyle(
-                          color: c.accent,
-                          fontSize: 11.5,
+                          color: c.isDark ? c.accent : const Color(0xFFC2410C),
+                          fontSize: 12,
                           fontWeight: FontWeight.w700,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
@@ -1357,7 +1321,8 @@ class _DailyTargetsSheetBodyState extends State<_DailyTargetsSheetBody> {
     required IconData icon,
     required VoidCallback onTap,
     required AppColors c,
-    double size = 34,
+    double size = 36,
+    bool onElevatedCard = false,
   }) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1366,11 +1331,10 @@ class _DailyTargetsSheetBodyState extends State<_DailyTargetsSheetBody> {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: c.card,
+          color: onElevatedCard ? c.searchBg : c.card,
           shape: BoxShape.circle,
-          border: Border.all(color: c.cardBorder, width: 0.7),
         ),
-        child: Icon(icon, size: 15, color: c.textPrimary),
+        child: Icon(icon, size: 16, color: c.textPrimary),
       ),
     );
   }
@@ -1388,12 +1352,6 @@ class _DailyTargetsSheetBodyState extends State<_DailyTargetsSheetBody> {
       padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 10),
           Expanded(
             child: Row(
               children: [
@@ -1421,6 +1379,7 @@ class _DailyTargetsSheetBodyState extends State<_DailyTargetsSheetBody> {
           _circleStepper(
             icon: CupertinoIcons.minus,
             size: 30,
+            onElevatedCard: true,
             onTap: () => _nudge(controller, -5, minVal, maxVal),
             c: c,
           ),
@@ -1469,6 +1428,7 @@ class _DailyTargetsSheetBodyState extends State<_DailyTargetsSheetBody> {
           _circleStepper(
             icon: CupertinoIcons.plus,
             size: 30,
+            onElevatedCard: true,
             onTap: () => _nudge(controller, 5, minVal, maxVal),
             c: c,
           ),

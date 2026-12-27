@@ -205,56 +205,42 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        color: _waterBlue,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.drop_fill,
-                        color: Colors.white,
-                        size: 19,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Add water',
-                        style: TextStyle(
-                          color: mc.textPrimary,
-                          fontSize: 19.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.35,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Add water',
+                  style: TextStyle(
+                    color: mc.textPrimary,
+                    fontSize: 19.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.35,
+                  ),
                 ),
                 const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 12,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: mc.searchBg,
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(color: mc.cardBorder, width: 0.8),
+                    borderRadius: BorderRadius.circular(28),
                   ),
                   child: Row(
                     children: [
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Decrease water',
-                        onPressed: () => adjust(-50),
-                        icon: Icon(
-                          CupertinoIcons.minus,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(-50),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.remove_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -297,14 +283,21 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Increase water',
-                        onPressed: () => adjust(50),
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(50),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ],
@@ -420,70 +413,42 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        color: _waterBlue,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.drop_fill,
-                        color: Colors.white,
-                        size: 19,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Daily water goal',
-                            style: TextStyle(
-                              color: mc.textPrimary,
-                              fontSize: 19.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.35,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Steady daily hydration supports recovery and focus.',
-                            style: TextStyle(
-                              color: mc.textSecondary,
-                              fontSize: 12.5,
-                              height: 1.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Daily water goal',
+                  style: TextStyle(
+                    color: mc.textPrimary,
+                    fontSize: 19.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.35,
+                  ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 12,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: mc.searchBg,
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(color: mc.cardBorder, width: 0.8),
+                    borderRadius: BorderRadius.circular(28),
                   ),
                   child: Row(
                     children: [
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Decrease water goal',
-                        onPressed: () => adjust(-250),
-                        icon: Icon(
-                          CupertinoIcons.minus,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(-250),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.remove_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                       Expanded(
@@ -514,14 +479,21 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                           ],
                         ),
                       ),
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Increase water goal',
-                        onPressed: () => adjust(250),
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(250),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ],
@@ -850,51 +822,23 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
   }
 
   Widget _buildQuickAddCard(AppColors c) {
+    final quickInk = c.isDark ? _waterBlue : const Color(0xFF0369A1);
     return AppleCard(
       borderRadius: 22,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: const BoxDecoration(
-                  color: _waterBlue,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  CupertinoIcons.drop_fill,
-                  color: Colors.white,
-                  size: 16,
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Text(
-                  'Quick add',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: c.textPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -0.2,
-                  ),
-                ),
-              ),
-              Text(
-                DateFormat('MM/dd').format(_anchorDate),
-                style: TextStyle(
-                  color: c.textTertiary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
+          Text(
+            'Quick add',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: c.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -902,9 +846,7 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
               for (final ml in [250, 500, 750]) ...[
                 Expanded(
                   child: Material(
-                    color: _waterBlue.withValues(
-                      alpha: c.isDark ? 0.18 : 0.12,
-                    ),
+                    color: c.searchBg,
                     borderRadius: BorderRadius.circular(14),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(14),
@@ -916,11 +858,13 @@ class _WaterDetailScreenState extends State<WaterDetailScreen> {
                             '+$ml ml',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: _waterBlue,
+                            style: TextStyle(
+                              color: quickInk,
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/intro_walkthrough_screen.dart';
@@ -89,9 +90,27 @@ class TempoApp extends StatelessWidget {
           themeMode: themeProvider.themeMode,
           theme: AppTheme.lightTheme.copyWith(pageTransitionsTheme: transitions),
           darkTheme: AppTheme.darkTheme.copyWith(pageTransitionsTheme: transitions),
-          builder: (context, child) => TempoGlobalTouchLightHost(
-            child: child ?? const SizedBox.shrink(),
-          ),
+          builder: (context, child) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final overlayStyle = SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness:
+                  isDark ? Brightness.light : Brightness.dark,
+              statusBarBrightness:
+                  isDark ? Brightness.dark : Brightness.light,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarIconBrightness:
+                  isDark ? Brightness.light : Brightness.dark,
+              systemNavigationBarContrastEnforced: false,
+            );
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: overlayStyle,
+              sized: false,
+              child: TempoGlobalTouchLightHost(
+                child: child ?? const SizedBox.shrink(),
+              ),
+            );
+          },
           home: const TempoStartupSplash(
             child: _TempoRootGate(),
           ),

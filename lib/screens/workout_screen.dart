@@ -96,7 +96,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       journeyName: 'Weight Loss',
       subtitle: 'High-burn HIIT & metabolic conditioning',
       thumb: 'assets/thumbnails/Journeys/journey_weight_loss_thumb.png',
-      color: Color(0xFF4AD95A),
+      color: Color(0xFF1F9D4A),
       icon: Icons.directions_run_rounded,
     ),
     _QuickWorkoutMeta(
@@ -105,7 +105,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       journeyName: 'Strength & Power',
       subtitle: 'Compound lifts & explosive power',
       thumb: 'assets/thumbnails/Journeys/journey_strength_power_thumb.png',
-      color: Color(0xFF8FE032),
+      color: Color(0xFF4F8A10),
       icon: Icons.fitness_center_rounded,
     ),
     _QuickWorkoutMeta(
@@ -114,7 +114,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       journeyName: 'Cardio',
       subtitle: 'Intervals, steady-state & endurance',
       thumb: 'assets/thumbnails/Journeys/journey_cardio_thumb.png',
-      color: Color(0xFF54A4FF),
+      color: Color(0xFF2478E0),
       icon: Icons.directions_bike_rounded,
     ),
     _QuickWorkoutMeta(
@@ -123,7 +123,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       journeyName: 'Muscular Endurance',
       subtitle: 'High-rep stamina & core resilience',
       thumb: 'assets/thumbnails/Journeys/journey_muscular_endurance_thumb.png',
-      color: Color(0xFFF7C23C),
+      color: Color(0xFFB87600),
       icon: Icons.directions_walk_rounded,
     ),
     _QuickWorkoutMeta(
@@ -132,7 +132,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       journeyName: 'General Health',
       subtitle: 'Mobility, core stability & active recovery',
       thumb: 'assets/thumbnails/Journeys/journey_health_wellness_thumb.png',
-      color: Color(0xFFF7C23C),
+      color: Color(0xFF0E8F7A),
       icon: Icons.accessibility_new_rounded,
     ),
   ];
@@ -196,16 +196,14 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       steps: [
         TempoSpotlightStep(
           targetKey: _journeysHintKey,
-          title: 'Guided training journeys',
-          description:
-              'Pick a structured program like HIIT Burn, Strength, or Cardio with offline video demos.',
+          title: 'Guided journeys',
+          description: 'Follow structured programs with offline video demos.',
           borderRadius: 20,
         ),
         TempoSpotlightStep(
           targetKey: _customWorkoutHintKey,
-          title: 'Build custom routines',
-          description:
-              'Tap + Custom to combine your favorite exercises from Tempo’s offline library.',
+          title: 'Custom routines',
+          description: 'Tap + to build a routine from the offline library.',
           borderRadius: 999,
           padding: const EdgeInsets.all(6),
         ),
@@ -320,111 +318,103 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         final mc = AppColors.of(ctx);
         final bottomPad = MediaQuery.paddingOf(ctx).bottom;
         return Padding(
-          padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPad + 22),
+          padding: EdgeInsets.fromLTRB(20, 6, 20, bottomPad + 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: mc.accent.withValues(
-                        alpha: mc.isDark ? 0.22 : 0.13,
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      CupertinoIcons.flame_fill,
-                      color: mc.accent,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          workout.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${workout.duration}, ${workout.exerciseList.length} exercises',
-                          style: TextStyle(
-                            color: mc.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TempoGlassCircleButton(
-                    size: 34,
-                    enableBlur: false,
-                    enableRefraction: false,
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: Icon(
-                      CupertinoIcons.xmark,
-                      size: 15,
-                      color: mc.textSecondary,
-                    ),
-                  ),
-                ],
+              Text(
+                workout.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: mc.textPrimary,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
               ),
-              const SizedBox(height: 18),
-              TempoBouncyButton(
-                height: 50,
-                onPressed: () {
-                  HapticFeedback.lightImpact();
+              const SizedBox(height: 2),
+              Text(
+                '${workout.duration} · ${workout.exerciseList.length} exercises',
+                style: TextStyle(
+                  color: mc.textSecondary,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Divider(height: 1, thickness: 0.7, color: mc.divider),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
                   Navigator.of(ctx).pop('edit');
                 },
-                child: const Text('Edit routine'),
-              ),
-              const SizedBox(height: 10),
-              TempoLiquidButton(
-                primary: false,
-                height: 50,
-                borderRadius: 999,
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  Navigator.of(ctx).pop('folder');
-                },
-                child: Text(
-                  'Move to folder',
-                  style: TextStyle(
-                    color: mc.textPrimary,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_outlined, size: 20, color: mc.icon),
+                      const SizedBox(width: 14),
+                      Text(
+                        'Edit routine',
+                        style: TextStyle(
+                          color: mc.textPrimary,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              TempoLiquidButton(
-                primary: false,
-                height: 50,
-                borderRadius: 999,
-                onPressed: () {
+              Divider(height: 1, thickness: 0.7, color: mc.divider),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  Navigator.of(ctx).pop('folder');
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  child: Row(
+                    children: [
+                      Icon(Icons.folder_outlined, size: 20, color: mc.icon),
+                      const SizedBox(width: 14),
+                      Text(
+                        'Move to folder',
+                        style: TextStyle(
+                          color: mc.textPrimary,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Divider(height: 1, thickness: 0.7, color: mc.divider),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
                   HapticFeedback.selectionClick();
                   Navigator.of(ctx).pop('delete');
                 },
-                child: Text(
-                  'Delete routine',
-                  style: TextStyle(
-                    color: mc.moveRed,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline_rounded, size: 20, color: mc.moveRed),
+                      const SizedBox(width: 14),
+                      Text(
+                        'Delete routine',
+                        style: TextStyle(
+                          color: mc.moveRed,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -440,6 +430,74 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     } else if (action == 'folder') {
       await _showMoveToFolderSheet(workout);
     } else if (action == 'delete') {
+      final confirmed = await showTempoSheet<bool>(
+        context: context,
+        backgroundColor: c.card,
+        borderRadius: 28,
+        showDragHandle: true,
+        builder: (ctx) {
+          final mc = AppColors.of(ctx);
+          final safeBottom = MediaQuery.paddingOf(ctx).bottom;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 8, 20, safeBottom + 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Delete "${workout.title}"?',
+                  style: TextStyle(
+                    color: mc.textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'This removes the custom routine from your library. Past workout history is kept.',
+                  style: TextStyle(
+                    color: mc.textSecondary,
+                    fontSize: 13.5,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TempoLiquidButton(
+                        primary: false,
+                        height: 46,
+                        borderRadius: 999,
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: Text(
+                          'Cancel',
+                          style: TextStyle(
+                            color: mc.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TempoBouncyButton(
+                        height: 46,
+                        backgroundColor: mc.moveRed,
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: const Text('Delete'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      if (confirmed != true || !mounted) return;
       final pid = context.read<ActiveProfileProvider>().activeProfileId;
       if (pid == null) return;
       final remaining = _customWorkouts
@@ -655,60 +713,31 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     );
     showTempoSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppColors.of(context, listen: false).card,
+      borderRadius: 28,
+      showDragHandle: true,
       builder: (ctx) {
         final mc = AppColors.of(ctx);
         final sheetH = MediaQuery.sizeOf(ctx).height * 0.68;
-        return Container(
+        return SizedBox(
           height: sheetH,
-          decoration: BoxDecoration(
-            color: mc.card,
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(color: mc.cardBorder),
-          ),
           child: Column(
             children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: mc.divider,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Workout History',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: mc.textPrimary,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.35,
-                        ),
-                      ),
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Workout History',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: mc.textPrimary,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
                     ),
-                    const SizedBox(width: 8),
-                    TempoGlassCircleButton(
-                      size: 34,
-                      enableBlur: false,
-                      enableRefraction: false,
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: Icon(
-                        CupertinoIcons.xmark,
-                        color: mc.textSecondary,
-                        size: 15,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               if (_completedWorkouts.isNotEmpty)
@@ -726,32 +755,23 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 32),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'No workouts yet',
-                                style: TextStyle(
-                                  color: mc.textPrimary,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Completed sessions will appear here.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: mc.textSecondary,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                            ],
+                          child: Text(
+                            'No workouts yet',
+                            style: TextStyle(
+                              color: mc.textSecondary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
+                        padding: EdgeInsets.fromLTRB(
+                          20,
+                          6,
+                          20,
+                          MediaQuery.paddingOf(ctx).bottom + 28,
+                        ),
                         itemCount: _completedWorkouts.length,
                         separatorBuilder: (_, __) =>
                             Divider(height: 1, color: mc.divider),
@@ -781,8 +801,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final c = AppColors.of(context);
     final programs = _filteredBuiltInPrograms;
     final customGroups = _customProgramGroups;
-    final latestWorkout =
-        _completedWorkouts.isNotEmpty ? _completedWorkouts.first : null;
     final activeJourney = _activeJourneyMeta;
 
     return Scaffold(
@@ -862,96 +880,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
             // 2. Tab-Specific Body
             if (_activeTab == 0) ...[
-              // Compact History Card
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                sliver: SliverToBoxAdapter(
-                  child: RepaintBoundary(
-                    child: AppleCard(
-                      borderRadius: 22,
-                      onTap: _openHistorySheet,
-                      padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'History',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 16.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.25,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'All',
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              Icon(
-                                CupertinoIcons.chevron_right,
-                                size: 13,
-                                color: c.textTertiary,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          if (latestWorkout != null)
-                            _HistoryRowContent(
-                              item: latestWorkout,
-                              formattedDuration: _formatCompactDuration(
-                                latestWorkout.actualDurationSec,
-                              ),
-                              trailingMeta: _completedWorkouts.length == 1
-                                  ? '1 session'
-                                  : '${_completedWorkouts.length} sessions',
-                            )
-                          else
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'No workouts yet',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Complete a session below to start logging',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: c.textSecondary,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
               // Collapsible Search + Muscle Group Filter Chips
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -976,11 +904,6 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                   decoration: BoxDecoration(
                                     color: c.searchBg,
                                     borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: c.isDark
-                                          ? Colors.white.withValues(alpha: 0.08)
-                                          : Colors.black.withValues(alpha: 0.06),
-                                    ),
                                   ),
                                   child: TextField(
                                     controller: _searchCtrl,
@@ -1022,8 +945,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                               ),
                                             )
                                           : null,
-                                      hintText:
-                                          'Search muscles, exercises, or level...',
+                                      hintText: 'Search workouts...',
                                       hintStyle: TextStyle(
                                         color: c.textTertiary,
                                         fontSize: 14.5,
@@ -1064,11 +986,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                   vertical: 7,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: selected ? c.accent : c.card,
+                                  color: selected ? c.accent : c.searchBg,
                                   borderRadius: BorderRadius.circular(99),
-                                  border: Border.all(
-                                    color: selected ? c.accent : c.cardBorder,
-                                  ),
                                 ),
                                 child: Text(
                                   cat,
@@ -1092,7 +1011,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
 
               // Built-in Workout Program Cards
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  0,
+                  16,
+                  MediaQuery.paddingOf(context).bottom + 104,
+                ),
                 sliver: programs.isEmpty
                     ? SliverToBoxAdapter(
                         child: AppleCard(
@@ -1101,7 +1025,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 18),
                               child: Text(
-                                'No workouts match your filter.',
+                                'No matching workouts',
                                 style: TextStyle(color: c.textSecondary),
                               ),
                             ),
@@ -1149,7 +1073,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             ] else if (_activeTab == 1) ...[
               // Tab 1: Guided Journeys (1-tap Resume + Clean Journey Cards)
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  0,
+                  16,
+                  MediaQuery.paddingOf(context).bottom + 96,
+                ),
                 sliver: SliverList.list(
                   children: [
                     if (activeJourney != null) ...[
@@ -1188,16 +1117,22 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                             child: Row(
                               children: [
                                 Container(
-                                  width: 52,
-                                  height: 52,
+                                  width: 44,
+                                  height: 44,
                                   decoration: BoxDecoration(
-                                    color: q.color,
-                                    borderRadius: BorderRadius.circular(16),
+                                    color: isSelected
+                                        ? c.accentSoft
+                                        : c.searchBg,
+                                    borderRadius: BorderRadius.circular(13),
                                   ),
                                   child: Icon(
                                     q.icon,
-                                    color: Colors.white,
-                                    size: 26,
+                                    color: isSelected
+                                        ? (c.isDark
+                                            ? c.accent
+                                            : const Color(0xFFB94000))
+                                        : c.iconSecondary,
+                                    size: 22,
                                   ),
                                 ),
                                 const SizedBox(width: 14),
@@ -1206,92 +1141,62 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              q.journeyName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: c.textPrimary,
-                                                fontSize: 16,
-                                                fontWeight: FontWeight.w700,
-                                                letterSpacing: -0.25,
-                                              ),
-                                            ),
-                                          ),
-                                          if (isSelected)
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 2.5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: c.accent.withValues(
-                                                  alpha:
-                                                      c.isDark ? 0.22 : 0.13,
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(999),
-                                              ),
-                                              child: Text(
-                                                'Active',
-                                                style: TextStyle(
-                                                  color: c.accent,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 3),
                                       Text(
-                                        q.subtitle,
+                                        q.journeyName,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          color: c.textSecondary,
-                                          fontSize: 12.8,
+                                          color: c.textPrimary,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: -0.25,
                                         ),
                                       ),
-                                      const SizedBox(height: 8),
-                                      Row(
-                                        children: [
-                                          Expanded(
-                                            child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                              child: LinearProgressIndicator(
-                                                value: pct,
-                                                minHeight: 5,
-                                                backgroundColor: q.color
-                                                    .withValues(
-                                                  alpha: c.isDark ? 0.20 : 0.14,
-                                                ),
-                                                valueColor:
-                                                    AlwaysStoppedAnimation(
-                                                  q.color,
+                                      const SizedBox(height: 6),
+                                      if (done > 0)
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                child: LinearProgressIndicator(
+                                                  value: pct,
+                                                  minHeight: 4,
+                                                  backgroundColor: c.divider,
+                                                  valueColor:
+                                                      AlwaysStoppedAnimation(
+                                                    c.accent,
+                                                  ),
                                                 ),
                                               ),
                                             ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Text(
-                                            '$done/$total',
-                                            style: TextStyle(
-                                              color: c.textTertiary,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              '$done/$total',
+                                              style: TextStyle(
+                                                color: c.textSecondary,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
                                             ),
+                                          ],
+                                        )
+                                      else
+                                        Text(
+                                          '$total sessions',
+                                          style: TextStyle(
+                                            color: c.textSecondary,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
                                           ),
-                                        ],
-                                      ),
+                                        ),
                                     ],
                                   ),
                                 ),
@@ -1307,7 +1212,12 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             ] else ...[
               // Tab 2: Minimal Custom Routines + Folder Filter
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  0,
+                  16,
+                  MediaQuery.paddingOf(context).bottom + 96,
+                ),
                 sliver: SliverList.list(
                   children: [
                     if (customGroups.isEmpty)
@@ -1318,26 +1228,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                           children: [
                             Icon(
                               CupertinoIcons.slider_horizontal_3,
-                              size: 28,
+                              size: 26,
                               color: c.textTertiary,
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              'No custom routines yet',
+                              'No custom routines',
                               style: TextStyle(
                                 color: c.textPrimary,
                                 fontSize: 16,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                                 letterSpacing: -0.2,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Build a routine from your favorite exercises.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: c.textSecondary,
-                                fontSize: 13.5,
                               ),
                             ),
                             const SizedBox(height: 16),
@@ -1399,28 +1300,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.accent.withValues(alpha: c.isDark ? 0.22 : 0.13),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'CONTINUE JOURNEY',
-                    style: TextStyle(
-                      color: c.accent,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                    ),
+                Text(
+                  'Up next',
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const Spacer(),
                 Text(
-                  '$done of $total completed',
+                  '$done/$total',
                   style: TextStyle(
                     color: c.textSecondary,
                     fontSize: 12.5,
@@ -1430,21 +1320,23 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             Text(
               nextWorkout?.title ?? meta.journeyName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: c.textPrimary,
-                fontSize: 17.5,
+                fontSize: 17,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
               ),
             ),
             const SizedBox(height: 2),
             Text(
-              '${meta.journeyName}  ${nextWorkout?.duration ?? ""}',
+              nextWorkout != null && nextWorkout.duration.isNotEmpty
+                  ? '${meta.journeyName} · ${nextWorkout.duration}'
+                  : meta.journeyName,
               style: TextStyle(
                 color: c.textSecondary,
                 fontSize: 13,
@@ -1453,7 +1345,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             if (nextWorkout != null) ...[
               const SizedBox(height: 14),
               TempoBouncyButton(
-                height: 48,
+                height: 46,
                 onPressed: () async {
                   HapticFeedback.mediumImpact();
                   await pushTempoMorphRoute<void>(
@@ -1465,7 +1357,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                   if (mounted) _loadProgress();
                 },
                 child: const Text(
-                  'Start Next Workout',
+                  'Continue',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 14.5,
@@ -1523,20 +1415,17 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: selected ? c.accent : c.card,
+                      color: selected ? c.accent : c.searchBg,
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: selected ? c.accent : c.cardBorder,
-                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (label != 'All' && label != 'Uncategorized') ...[
                           Icon(
-                            CupertinoIcons.folder_fill,
-                            size: 12.5,
-                            color: selected ? Colors.white : c.accent,
+                            Icons.folder_outlined,
+                            size: 14,
+                            color: selected ? Colors.white : c.iconSecondary,
                           ),
                           const SizedBox(width: 5),
                         ],
@@ -1820,13 +1709,11 @@ class _SummaryFigure extends StatelessWidget {
 class _HistoryRowContent extends StatelessWidget {
   final LocalCompletedWorkout item;
   final String formattedDuration;
-  final String? trailingMeta;
   final bool showLevelTag;
 
   const _HistoryRowContent({
     required this.item,
     required this.formattedDuration,
-    this.trailingMeta,
     this.showLevelTag = false,
   });
 
@@ -1892,35 +1779,16 @@ class _HistoryRowContent extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 3),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Text(
-                metaParts.join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: c.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-            if (trailingMeta != null) ...[
-              const SizedBox(width: 10),
-              Text(
-                trailingMeta!,
-                style: TextStyle(
-                  color: c.textTertiary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ],
+        Text(
+          metaParts.join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: c.textSecondary,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );

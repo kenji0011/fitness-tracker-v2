@@ -241,6 +241,68 @@ void main() {
         await tester.pump();
         expect(doneTaps, equals(1));
         expect(tester.takeException(), isNull);
+
+        // Verify minimal Rest Stage renders side-by-side pills with zero redundancy
+        int add15Taps = 0;
+        int logSetTaps = 0;
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: themeProvider,
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Scaffold(
+                body: WorkoutGuidedStage(
+                  workout: workout,
+                  exercises: exercises,
+                  focusedIndex: 1,
+                  verifiedIndices: const {0},
+                  loggedSetChips: const {},
+                  isRunning: true,
+                  sessionElapsedSeconds: 87,
+                  exerciseRemainingSeconds: 45,
+                  exerciseTotalSeconds: 45,
+                  restRemainingSeconds: 17,
+                  restTotalSeconds: 30,
+                  lastCompletedExercise: exercises[0],
+                  lastCompletedIndex: 0,
+                  nextUpExercise: exercises[1],
+                  isSaving: false,
+                  resolveVideoAsset: (_) => null,
+                  onBackPressed: () {},
+                  onTogglePause: () {},
+                  onOpenQueueSheet: () {},
+                  onSelectExercise: (_) {},
+                  onCompleteFocusedExercise: () {},
+                  onCompleteWorkout: () {},
+                  onAddRest15s: () => add15Taps++,
+                  onSkipRest: () {},
+                  onQuickLogExercise: (_, __) => logSetTaps++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 320));
+
+        expect(find.text('REST'), findsOneWidget);
+        expect(find.text('REST BREAK'), findsNothing);
+        expect(find.text('00:17'), findsOneWidget);
+        expect(find.text('+15s'), findsOneWidget);
+        expect(find.text('Log set'), findsOneWidget);
+        expect(find.text('Up next'), findsOneWidget);
+        expect(find.text('Bodyweight Squat'), findsOneWidget);
+
+        // Confirm +15s and Log set sit side-by-side on the same row (never stacked full-width slabs)
+        final addRect = tester.getRect(find.text('+15s'));
+        final logRect = tester.getRect(find.text('Log set'));
+        expect((addRect.center.dy - logRect.center.dy).abs(), lessThan(4.0));
+
+        await tester.tap(find.text('+15s'));
+        await tester.tap(find.text('Log set'));
+        await tester.pump();
+        expect(add15Taps, equals(1));
+        expect(logSetTaps, equals(1));
+        expect(tester.takeException(), isNull);
       },
     );
 

@@ -203,13 +203,14 @@ void main() {
         ),
       );
 
-      expect(find.text('Muscle Recovery'), findsOneWidget);
+      expect(find.text('Readiness'), findsOneWidget);
       expect(find.text('Weekly Volume'), findsOneWidget);
       expect(find.text('Training Load'), findsOneWidget);
       expect(find.text('Strength Score'), findsOneWidget);
       expect(find.text('TARGET MUSCLES'), findsOneWidget);
 
-      // Tap Glutes muscle button to spin to posterior view & zoom in cleanly
+      // Tap Glutes muscle button to orbit to posterior 3D view & zoom in cleanly
+      await tester.ensureVisible(find.byKey(const ValueKey('muscle_btn_glutes')));
       await tester.tap(find.byKey(const ValueKey('muscle_btn_glutes')));
       await tester.pumpAndSettle();
       expect(find.text('Glutes'), findsAtLeastNWidgets(1));

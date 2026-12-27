@@ -212,7 +212,12 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             onBack: () => Navigator.of(context).pop(false),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              8,
+              18,
+              MediaQuery.paddingOf(context).bottom + 28,
+            ),
             sliver: SliverList.list(
               children: [
                 // 1. Instant 3-frame Workout Guide Pose Demo or Liquid Glass Video Player

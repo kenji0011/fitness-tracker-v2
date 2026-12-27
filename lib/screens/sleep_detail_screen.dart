@@ -193,56 +193,42 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: const BoxDecoration(
-                          color: _sleepPurple,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          CupertinoIcons.bed_double_fill,
-                          color: Colors.white,
-                          size: 19,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Add sleep',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 19.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.35,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'Add sleep',
+                    style: TextStyle(
+                      color: mc.textPrimary,
+                      fontSize: 19.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
+                    ),
                   ),
                   const SizedBox(height: 18),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 12,
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: mc.searchBg,
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(color: mc.cardBorder, width: 0.8),
+                      borderRadius: BorderRadius.circular(28),
                     ),
                     child: Row(
                       children: [
-                        TempoGlassCircleButton(
-                          size: 50,
-                          tooltip: 'Decrease sleep',
-                          onPressed: () => adjust(-0.5),
-                          icon: Icon(
-                            CupertinoIcons.minus,
-                            color: mc.textPrimary,
-                            size: 20,
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => adjust(-0.5),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: mc.card,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.remove_rounded,
+                              color: mc.textPrimary,
+                              size: 20,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -288,14 +274,21 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        TempoGlassCircleButton(
-                          size: 50,
-                          tooltip: 'Increase sleep',
-                          onPressed: () => adjust(0.5),
-                          icon: Icon(
-                            CupertinoIcons.add,
-                            color: mc.textPrimary,
-                            size: 20,
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => adjust(0.5),
+                          child: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: mc.card,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.add_rounded,
+                              color: mc.textPrimary,
+                              size: 20,
+                            ),
                           ),
                         ),
                       ],
@@ -384,56 +377,42 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: const BoxDecoration(
-                        color: _sleepPurple,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        CupertinoIcons.moon_stars_fill,
-                        color: Colors.white,
-                        size: 19,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Sleep goal',
-                        style: TextStyle(
-                          color: mc.textPrimary,
-                          fontSize: 19.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.35,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Sleep goal',
+                  style: TextStyle(
+                    color: mc.textPrimary,
+                    fontSize: 19.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.35,
+                  ),
                 ),
                 const SizedBox(height: 18),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 12,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: mc.searchBg,
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(color: mc.cardBorder, width: 0.8),
+                    borderRadius: BorderRadius.circular(28),
                   ),
                   child: Row(
                     children: [
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Decrease sleep goal',
-                        onPressed: () => adjust(-0.5),
-                        icon: Icon(
-                          CupertinoIcons.minus,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(-0.5),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.remove_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                       Expanded(
@@ -464,14 +443,21 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
                           ],
                         ),
                       ),
-                      TempoGlassCircleButton(
-                        size: 50,
-                        tooltip: 'Increase sleep goal',
-                        onPressed: () => adjust(0.5),
-                        icon: Icon(
-                          CupertinoIcons.add,
-                          color: mc.textPrimary,
-                          size: 20,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => adjust(0.5),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: mc.card,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            color: mc.textPrimary,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ],
@@ -590,17 +576,6 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
                   height: 1.5,
                 ),
               ),
-              const SizedBox(height: 18),
-              TempoLiquidButton(
-                primary: false,
-                height: 48,
-                borderRadius: 999,
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text(
-                  'Close',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-              ),
             ],
           ),
         );
@@ -618,8 +593,10 @@ class _SleepDetailScreenState extends State<SleepDetailScreen> {
       showDragHandle: true,
       builder: (ctx) {
         final mc = AppColors.of(ctx);
-        return SizedBox(
-          height: MediaQuery.sizeOf(ctx).height * 0.62,
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.62,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

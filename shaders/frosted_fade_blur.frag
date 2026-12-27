@@ -62,37 +62,43 @@ void main() {
         return;
     }
 
-    float knee = clamp(u_softKnee, 0.0, 0.65);
+    float knee = clamp(u_softKnee, 0.0, 0.72);
     float progress = clamp((u - knee) / max(1.0 - knee, 0.001), 0.0, 1.0);
     // Quintic smootherStep (1.0 at top -> exact 0.0 with zero slope & curvature)
     float fade = 1.0 - smootherStep(progress);
-    // Smooth progressive Gaussian radius tapering invisibly to 0.0 px
-    float radius = u_maxRadiusPx * fade;
+    // Cap physical blur radius to keep bilinear pair stride <= 1.25 px (zero
+    // checkerboard/dot-grid hatching on high-DPI 480dpi 3x displays).
+    float radius = min(u_maxRadiusPx, 22.5) * fade;
 
     vec4 blurred = base;
     if (radius >= 0.35) {
-        vec2 stepVec = vec2(u_dirX, u_dirY) * (radius / 12.0);
-        // Hardware bilinear-paired 13-tap Gaussian (equivalent to 25-tap sigma=4.4):
-        // reuses `base` as center tap + 6 symmetric bilinear pairs = 12 texture fetches/pass
-        // (~52% fewer GPU texture reads & zero inner-loop exp() calls per pixel).
+        vec2 stepVec = vec2(u_dirX, u_dirY) * (radius / 18.0);
+        // Hardware bilinear-paired 19-tap Gaussian (equivalent to 37-tap sigma=6.2;
+        // 37x37 = 1,369-tap separable 2D frost with Nyquist-safe stride).
         vec4 acc = base;
-        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 1.480639)) +
-                texture(u_texture_input, toTexUv(coord - stepVec * 1.480639))) * 1.876355;
-        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 3.454925)) +
-                texture(u_texture_input, toTexUv(coord - stepVec * 3.454925))) * 1.454117;
-        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 5.429450)) +
-                texture(u_texture_input, toTexUv(coord - stepVec * 5.429450))) * 0.918968;
-        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 7.404341)) +
-                texture(u_texture_input, toTexUv(coord - stepVec * 7.404341))) * 0.473595;
-        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 9.379726)) +
-                texture(u_texture_input, toTexUv(coord - stepVec * 9.379726))) * 0.199020;
-        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 11.355715)) +
-                texture(u_texture_input, toTexUv(coord - stepVec * 11.355715))) * 0.068195;
-        blurred = acc * 0.09107053; // 1.0 / 10.980500
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 1.490247)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 1.490247))) * 1.936390;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 3.477261)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 3.477261))) * 1.701661;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 5.464308)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 5.464308))) * 1.348563;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 7.451379)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 7.451379))) * 0.963763;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 9.438522)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 9.438522))) * 0.621095;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 11.425757)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 11.425757))) * 0.360943;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 13.413123)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 13.413123))) * 0.189159;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 15.400600)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 15.400600))) * 0.089421;
+        acc += (texture(u_texture_input, toTexUv(coord + stepVec * 17.388187)) +
+                texture(u_texture_input, toTexUv(coord - stepVec * 17.388187))) * 0.038126;
+        blurred = acc * 0.06452345; // 1.0 / 15.498242
     }
 
     if (u_scrimAlpha > 0.002) {
-        float mist = clamp(u_scrimAlpha * fade * fade, 0.0, 1.0);
+        float mist = clamp(u_scrimAlpha * fade, 0.0, 1.0);
         vec3 scrimCol = vec3(u_scrimR, u_scrimG, u_scrimB);
         vec3 rgb = mix(blurred.rgb, scrimCol * max(blurred.a, 1.0), mist);
         frag_color = vec4(rgb, blurred.a);

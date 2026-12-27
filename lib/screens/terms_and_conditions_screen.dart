@@ -24,7 +24,12 @@ class TermsAndConditionsScreen extends StatelessWidget {
             showBackButton: true,
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 36),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              10,
+              20,
+              MediaQuery.paddingOf(context).bottom + 28,
+            ),
             sliver: SliverList.list(
               children: [
                 // 1. On-Device Privacy

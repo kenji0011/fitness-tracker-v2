@@ -407,162 +407,145 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           builder: (ctx, setSheetState) {
             final mc = AppColors.of(ctx);
             final bottomPad = MediaQuery.paddingOf(ctx).bottom;
+            final durationLabel = _formatDurationCompact(exercise.duration);
+            final subtitle = exercise.description.isNotEmpty
+                ? '${exercise.description} · $durationLabel'
+                : 'Target $durationLabel';
+            final hasBothMedia = guideEntry != null && videoPath != null;
+
             return Padding(
-              padding: EdgeInsets.fromLTRB(20, 8, 20, bottomPad + 20),
+              padding: EdgeInsets.fromLTRB(20, 6, 20, bottomPad + 18),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Minimal outline-free header: title + metadata line | borderless close circle
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: Text(
-                          exercise.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.35,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              exercise.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: mc.textPrimary,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: mc.textSecondary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                height: 1.35,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      TempoGlassCircleButton(
-                        size: 36,
-                        enableBlur: false,
-                        enableRefraction: false,
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        icon: Icon(
-                          CupertinoIcons.xmark,
-                          size: 15,
-                          color: mc.textSecondary,
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.of(ctx).pop();
+                        },
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: mc.searchBg,
+                          ),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: mc.textSecondary,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+
+                  // Clean borderless media stage (zero harsh outline)
                   if (usePose && guideEntry != null) ...[
                     WorkoutGuidePosePlayer(
                       entry: guideEntry,
-                      borderRadius: 22,
-                      secondaryActionLabel: videoPath != null ? 'Video' : null,
-                      secondaryActionIcon:
-                          videoPath != null ? Icons.videocam_rounded : null,
-                      onSecondaryAction: videoPath != null
-                          ? () => setSheetState(() => usePose = false)
-                          : null,
+                      borderRadius: 20,
                     ),
-                    const SizedBox(height: 14),
                   ] else if (videoPath != null) ...[
                     TempoLiquidVideoPlayer(
                       assetPath: videoPath,
                       exerciseName: exercise.name,
                       autoPlay: true,
                       initialLooping: true,
-                      borderRadius: 22,
+                      borderRadius: 20,
+                      showRim: false,
                     ),
-                    if (guideEntry != null) ...[
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setSheetState(() => usePose = true);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 5,
+                  ],
+
+                  // Quiet borderless Video / Pose Guide toggle when both exist
+                  if (hasBothMedia) ...[
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: mc.searchBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _PreviewModeChip(
+                              label: 'Video',
+                              selected: !usePose,
+                              onTap: () {
+                                if (!usePose) return;
+                                HapticFeedback.selectionClick();
+                                setSheetState(() => usePose = false);
+                              },
                             ),
-                            decoration: BoxDecoration(
-                              color: mc.searchBg,
-                              borderRadius: BorderRadius.circular(999),
+                            _PreviewModeChip(
+                              label: 'Pose Guide',
+                              selected: usePose,
+                              onTap: () {
+                                if (usePose) return;
+                                HapticFeedback.selectionClick();
+                                setSheetState(() => usePose = true);
+                              },
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.accessibility_new_rounded,
-                                  size: 14,
-                                  color: mc.textPrimary,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  '3-frame pose guide',
-                                  style: TextStyle(
-                                    color: mc.textPrimary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          ],
                         ),
                       ),
-                    ],
-                    const SizedBox(height: 14),
-                  ],
-                  if (exercise.description.isNotEmpty) ...[
-                    Text(
-                      exercise.description,
-                      style: TextStyle(
-                        color: mc.textSecondary,
-                        fontSize: 14,
-                        height: 1.45,
-                      ),
                     ),
-                    const SizedBox(height: 14),
                   ],
+
+                  const SizedBox(height: 16),
+                  Divider(height: 1, thickness: 0.8, color: mc.divider),
+                  const SizedBox(height: 12),
+
+                  // Borderless 3D target muscles showcase (zero outlines, zero nested boxes)
                   ExerciseMuscleFocusStrip(
                     profile: MuscleRecoveryService.musclesForExercise(
                       exercise.name,
                       bodyFocus: widget.workout.bodyFocus,
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: mc.searchBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'Target ${_formatDurationCompact(exercise.duration)}',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      TempoLiquidButton(
-                        primary: false,
-                        height: 40,
-                        borderRadius: 999,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        child: Text(
-                          'Close',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -595,54 +578,33 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Workout in progress',
-                          style: TextStyle(
-                            color: mc.textPrimary,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.35,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '$elapsedText · $doneText',
-                          style: TextStyle(
-                            color: mc.textSecondary,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
+                  Text(
+                    'Workout in progress',
+                    style: TextStyle(
+                      color: mc.textPrimary,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  TempoGlassCircleButton(
-                    size: 34,
-                    enableBlur: false,
-                    enableRefraction: false,
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: Icon(
-                      CupertinoIcons.xmark,
-                      size: 15,
+                  const SizedBox(height: 3),
+                  Text(
+                    '$elapsedText · $doneText',
+                    style: TextStyle(
                       color: mc.textSecondary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 18),
-              TempoLiquidButton(
-                primary: true,
+              TempoBouncyButton(
                 height: 52,
-                borderRadius: 999,
                 onPressed: () {
                   HapticFeedback.selectionClick();
                   Navigator.of(ctx).pop();
@@ -651,11 +613,11 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      CupertinoIcons.play_fill,
-                      size: 16,
+                      Icons.play_arrow_rounded,
+                      size: 20,
                       color: Colors.white,
                     ),
-                    SizedBox(width: 8),
+                    SizedBox(width: 6),
                     Text(
                       'Continue Workout',
                       style: TextStyle(
@@ -668,33 +630,28 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              TempoLiquidButton(
-                primary: false,
-                height: 52,
-                borderRadius: 999,
-                onPressed: () {
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
                   HapticFeedback.selectionClick();
                   Navigator.of(ctx).pop();
                   setState(() => _guidedMode = false);
                 },
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      CupertinoIcons.list_bullet,
-                      size: 17,
+                child: Container(
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: mc.searchBg,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'View Workout Preview',
+                    style: TextStyle(
                       color: mc.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'View Workout Preview',
-                      style: TextStyle(
-                        color: mc.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               Padding(
@@ -772,25 +729,30 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                     shrinkWrap: true,
                     physics: const BouncingScrollPhysics(),
                     itemCount: exercises.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    separatorBuilder: (_, __) => Divider(
+                      height: 1,
+                      thickness: 0.7,
+                      indent: 44,
+                      color: mc.divider,
+                    ),
                     itemBuilder: (_, i) {
                       final ex = exercises[i];
                       final isDone = _engine.isExerciseVerified(i);
                       final isFocused = i == _focusedExerciseIndex;
                       final logged = _loggedSetChips[i];
+                      final doneInk = mc.isDark
+                          ? const Color(0xFF30D158)
+                          : const Color(0xFF17803D);
                       return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () {
                           Navigator.of(ctx).pop();
                           _selectFocusedExercise(i);
                         },
-                        child: Container(
+                        child: Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
+                            horizontal: 4,
                             vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isFocused ? mc.accent : mc.searchBg,
-                            borderRadius: BorderRadius.circular(18),
                           ),
                           child: Row(
                             children: [
@@ -799,26 +761,22 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                                 height: 30,
                                 decoration: BoxDecoration(
                                   color: isFocused
-                                      ? Colors.white
-                                      : (isDone
-                                          ? const Color(0xFF34C759)
-                                          : mc.card),
+                                      ? mc.accent
+                                      : (isDone ? doneInk : mc.searchBg),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Center(
                                   child: isDone
-                                      ? Icon(
-                                          CupertinoIcons.checkmark_alt,
+                                      ? const Icon(
+                                          Icons.check_rounded,
                                           size: 16,
-                                          color: isFocused
-                                              ? mc.accent
-                                              : Colors.white,
+                                          color: Colors.white,
                                         )
                                       : Text(
                                           '${i + 1}',
                                           style: TextStyle(
                                             color: isFocused
-                                                ? mc.accent
+                                                ? Colors.white
                                                 : mc.textPrimary,
                                             fontSize: 13,
                                             fontWeight: FontWeight.w700,
@@ -837,10 +795,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: isFocused
-                                            ? Colors.white
+                                            ? mc.textPrimary
                                             : mc.textPrimary,
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 15,
+                                        fontWeight: isFocused
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
@@ -849,16 +809,14 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                                           (isDone
                                               ? 'Completed'
                                               : (isFocused
-                                                  ? 'Current  ${_formatDurationCompact(ex.duration)}'
+                                                  ? 'Current · ${_formatDurationCompact(ex.duration)}'
                                                   : _formatDurationCompact(
                                                       ex.duration,
                                                     ))),
                                       style: TextStyle(
-                                        color: isFocused
-                                            ? Colors.white.withValues(alpha: 0.9)
-                                            : (isDone
-                                                ? const Color(0xFF34C759)
-                                                : mc.textSecondary),
+                                        color: isDone
+                                            ? doneInk
+                                            : mc.textSecondary,
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w500,
                                       ),
@@ -867,34 +825,15 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                                 ),
                               ),
                               Icon(
-                                CupertinoIcons.chevron_right,
-                                size: 15,
-                                color:
-                                    isFocused ? Colors.white : mc.textTertiary,
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: mc.textTertiary,
                               ),
                             ],
                           ),
                         ),
                       );
                     },
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TempoLiquidButton(
-                  primary: false,
-                  height: 46,
-                  borderRadius: 999,
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    setState(() => _guidedMode = false);
-                  },
-                  child: Text(
-                    'View Workout Preview',
-                    style: TextStyle(
-                      color: mc.textPrimary,
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                    ),
                   ),
                 ),
               ],
@@ -1154,189 +1093,80 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                         ),
                         sliver: SliverList.list(
                           children: [
-                              // Return-to-Pocket-Trainer banner if user peeked at Preview mid-workout
-                              if (_engine.hasStarted && !_guidedMode) ...[
-                                GestureDetector(
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    setState(() => _guidedMode = true);
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 14,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.accent,
-                                      borderRadius: BorderRadius.circular(22),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          CupertinoIcons.play_circle_fill,
-                                          color: Colors.white,
-                                          size: 22,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              const Text(
-                                                'Return to Pocket Trainer',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                              Text(
-                                                _restRemainingSeconds > 0
-                                                    ? 'Rest break ${_formatTime(_restRemainingSeconds)} remaining'
-                                                    : 'Live session ${_formatTime(_engine.elapsedSeconds)}',
-                                                style: TextStyle(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.88),
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w500,
-                                                  fontFeatures: const [
-                                                    FontFeature.tabularFigures(),
-                                                  ],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const Icon(
-                                          CupertinoIcons.chevron_right,
-                                          color: Colors.white,
-                                          size: 16,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 14),
-                              ],
-
-                              // 1. Solid Nutrition-Style Workout Preview Deck with quiet dotted accent
+                              // 1. Clean Workout Preview Deck (zero halftone/banner duplication)
                               AppleCard(
                                 key: _previewDeckKey,
                                 borderRadius: 24,
-                                padding: EdgeInsets.zero,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(24),
-                                  child: Stack(
-                                    children: [
-                                      Positioned.fill(
-                                        child: TempoSubtleHalftoneOverlay(
-                                          color: c.accent,
-                                          cellSize: 10.5,
-                                          dotRadius: 1.0,
-                                          opacity: c.isDark ? 0.72 : 0.65,
-                                          center: const Alignment(0.86, -0.78),
-                                          elliptical: true,
-                                          radiusFactor: 0.72,
-                                        ),
+                                padding: const EdgeInsets.all(18),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${_categoryLabel.toUpperCase()} · ${widget.workout.level.toUpperCase()}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.85,
                                       ),
-                                      Padding(
-                                        padding: const EdgeInsets.all(18),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    _categoryLabel.toUpperCase(),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: c.textSecondary,
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      letterSpacing: 0.85,
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                TempoInvertedPill(
-                                                  label: widget.workout.level,
-                                                ),
-                                              ],
-                                            ),
-                                            if (widget.workout.description !=
-                                                    null &&
-                                                widget.workout.description!
-                                                    .trim()
-                                                    .isNotEmpty) ...[
-                                              const SizedBox(height: 6),
-                                              Text(
-                                                widget.workout.description!
-                                                    .trim(),
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: c.textSecondary,
-                                                  fontSize: 13.5,
-                                                  height: 1.42,
-                                                ),
-                                              ),
-                                            ],
-                                            const SizedBox(height: 14),
-
-                                            // Hairline-divided Metrics Trio (zero nested boxes)
-                                            TempoHairlineStatGrid(
-                                              cells: [
-                                                TempoStatCell(
-                                                  label: 'Duration',
-                                                  value:
-                                                      widget.workout.duration,
-                                                ),
-                                                TempoStatCell(
-                                                  label: 'Exercises',
-                                                  value: '${exercises.length}',
-                                                ),
-                                                TempoStatCell(
-                                                  label: 'Est. Burn',
-                                                  value: '$previewKcal',
-                                                  unit: 'kcal',
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 14),
-
-                                            // Rest Break Preference (BitChordSegmentedSlider)
-                                            Row(
-                                              children: [
-                                                Text(
-                                                  'Rest between exercises',
-                                                  style: TextStyle(
-                                                    color: c.textSecondary,
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 8),
-                                            BitChordSegmentedSlider(
-                                              labels: _restLabels,
-                                              selectedIndex: restIndex,
-                                              onChanged: (idx) =>
-                                                  _setRestDuration(
-                                                _restOptions[idx],
-                                              ),
-                                            ),
-                                          ],
+                                    ),
+                                    if (widget.workout.description != null &&
+                                        widget.workout.description!
+                                            .trim()
+                                            .isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        widget.workout.description!.trim(),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: c.textSecondary,
+                                          fontSize: 13.5,
+                                          height: 1.42,
                                         ),
                                       ),
                                     ],
-                                  ),
+                                    const SizedBox(height: 14),
+
+                                    // Hairline-divided Metrics Trio
+                                    TempoHairlineStatGrid(
+                                      cells: [
+                                        TempoStatCell(
+                                          label: 'Duration',
+                                          value: widget.workout.duration,
+                                        ),
+                                        TempoStatCell(
+                                          label: 'Exercises',
+                                          value: '${exercises.length}',
+                                        ),
+                                        TempoStatCell(
+                                          label: 'Est. Burn',
+                                          value: '$previewKcal',
+                                          unit: 'kcal',
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+
+                                    Text(
+                                      'Rest',
+                                      style: TextStyle(
+                                        color: c.textSecondary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    BitChordSegmentedSlider(
+                                      labels: _restLabels,
+                                      selectedIndex: restIndex,
+                                      onChanged: (idx) => _setRestDuration(
+                                        _restOptions[idx],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(height: 20),
@@ -1345,27 +1175,16 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                               Padding(
                                 padding:
                                     const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      'Exercises',
-                                      style: TextStyle(
-                                        color: c.textPrimary,
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.3,
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    Text(
-                                      'Tap to preview form',
-                                      style: TextStyle(
-                                        color: c.textTertiary,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
+                                child: Text(
+                                  'Exercises',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: c.textPrimary,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.3,
+                                  ),
                                 ),
                               ),
                               AppleCard(
@@ -1499,12 +1318,9 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                                                     ),
                                                   ),
                                                   Icon(
-                                                    CupertinoIcons
-                                                        .play_circle_fill,
-                                                    size: 22,
-                                                    color: c.accent.withValues(
-                                                      alpha: 0.85,
-                                                    ),
+                                                    Icons.chevron_right_rounded,
+                                                    size: 20,
+                                                    color: c.textTertiary,
                                                   ),
                                                 ],
                                               ),
@@ -1949,4 +1765,43 @@ class _CountdownRingPainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.trackColor != trackColor ||
       oldDelegate.activeColor != activeColor;
+}
+
+class _PreviewModeChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PreviewModeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? c.card : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? c.textPrimary : c.textSecondary,
+            fontSize: 12.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -597,6 +597,7 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
                                   rimAlpha: rimAlpha,
                                   shadowAlpha: rimAlpha,
                                   material: material,
+                                  toneGrade: 0.25,
                                 );
                               },
                             ),
@@ -682,18 +683,20 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
             child: Transform.scale(
               scale: bounceScale,
               child: hasProfileAvatar
-                  ? LocalProfileAvatar(
-                      name: widget.profileName!,
-                      avatarPath: widget.profileAvatarPath ?? '',
-                      size: 25,
-                      showBorder: true,
-                      borderWidth: 1.8,
-                      borderColor: isActive
-                          ? c.accent
-                          : (isDark
-                              ? Colors.white.withValues(alpha: 0.35)
-                              : Colors.white),
-                      showShadow: false,
+                  ? ExcludeSemantics(
+                      child: LocalProfileAvatar(
+                        name: widget.profileName!,
+                        avatarPath: widget.profileAvatarPath ?? '',
+                        size: 25,
+                        showBorder: true,
+                        borderWidth: 1.8,
+                        borderColor: isActive
+                            ? c.accent
+                            : (isDark
+                                ? Colors.white.withValues(alpha: 0.35)
+                                : Colors.white),
+                        showShadow: false,
+                      ),
                     )
                   : _buildNavIcon(
                       index: index,
@@ -817,14 +820,15 @@ class _AskTempoGlassCircleButtonState
               borderColor: widget.borderColor,
             ),
           ),
-          TempoJiggIcon(
-            'message',
-            variant: JiggIconVariant.solid,
-            size: (widget.diameter * 0.42).clamp(21.0, 25.0),
-            color: widget.accentColor,
-            controller: _jiggCtrl,
-            fallbackIcon: Icons.chat_bubble_rounded,
-            semanticLabel: 'Ask Tempo',
+          ExcludeSemantics(
+            child: TempoJiggIcon(
+              'message',
+              variant: JiggIconVariant.solid,
+              size: (widget.diameter * 0.42).clamp(21.0, 25.0),
+              color: widget.accentColor,
+              controller: _jiggCtrl,
+              fallbackIcon: Icons.chat_bubble_rounded,
+            ),
           ),
         ],
       ),
@@ -994,6 +998,7 @@ class _OpticalLiquidGlassDock extends StatelessWidget {
             isDark: isDark,
             dpr: dpr,
             useRefractionShader: true,
+            enableContactLight: true,
             frameBuilder: (sz) {
               if (sz.isEmpty) return BitChordLensFrame.inactive;
               return BitChordLensFrame(
@@ -1007,6 +1012,7 @@ class _OpticalLiquidGlassDock extends StatelessWidget {
                 rimAlpha: 0.35,
                 shadowAlpha: 0.0,
                 material: 1.0,
+                toneGrade: 0.78,
               );
             },
             child: rimmedInner,

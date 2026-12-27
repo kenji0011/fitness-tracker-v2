@@ -603,7 +603,12 @@ class _HealthDashboardState extends State<HealthDashboard>
                         ],
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          4,
+                          16,
+                          MediaQuery.paddingOf(context).bottom + 112,
+                        ),
                         sliver: SliverList.list(
                           children: [
                             // --- Hero Tilted Concentric Oval Activity Rings ---
@@ -646,14 +651,12 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 Expanded(
                                   child: _RingMetricColumn(
                                     icon: CupertinoIcons.flame_fill,
-                                    accentColor: const Color(0xFFF36432),
                                     title: 'Calories',
                                     value: NumberFormat('#,###')
                                         .format(today.calories),
                                     goalText:
                                         '${NumberFormat('#,###').format(calGoal)} kcal',
                                     progress: calProgress,
-                                    isHighlighted: false,
                                     onTap: (colCtx) => _openUnifiedMetric(
                                       TempoMetricKind.calories,
                                       sourceContext: colCtx,
@@ -671,14 +674,12 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 Expanded(
                                   child: _RingMetricColumn(
                                     icon: Icons.directions_walk_rounded,
-                                    accentColor: const Color(0xFF93DC2A),
                                     title: 'Steps',
                                     value: NumberFormat('#,###')
                                         .format(today.steps),
                                     goalText: NumberFormat('#,###')
                                         .format(stepGoal),
                                     progress: stepProgress,
-                                    isHighlighted: false,
                                     onTap: (colCtx) => _pedometerActive
                                         ? _openUnifiedMetric(
                                             TempoMetricKind.steps,
@@ -698,12 +699,10 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 Expanded(
                                   child: _RingMetricColumn(
                                     icon: CupertinoIcons.clock_fill,
-                                    accentColor: const Color(0xFF56B7FF),
                                     title: 'Active time',
                                     value: '${today.minutes}',
                                     goalText: '$minGoal min',
                                     progress: minProgress,
-                                    isHighlighted: false,
                                     onTap: (colCtx) => _openUnifiedMetric(
                                       TempoMetricKind.minutes,
                                       sourceContext: colCtx,
@@ -893,7 +892,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                                 ? profile!.bmi.toStringAsFixed(1)
                                 : null,
                             subtitle: (profile?.bmi ?? 0) > 0
-                                ? '${_bmiLabel(profile!.bmi)} • ${(profile.heightCm).toStringAsFixed(0)} cm'
+                                ? '${_bmiLabel(profile!.bmi)} · ${(profile.heightCm).toStringAsFixed(0)} cm'
                                 : 'No data',
                             chart: _MiniBmiTrendChart(
                               weightPoints: weightPts,
@@ -935,7 +934,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                             badgeColor: const Color(0xFFF39C2E),
                             title: '7-Day Burn',
                             primaryValue:
-                                '${dailyHistory.take(7).fold<int>(0, (s, d) => s + d.calories)} kcal',
+                                '${NumberFormat('#,###').format(dailyHistory.take(7).fold<int>(0, (s, d) => s + d.calories))} kcal',
                             subtitle: '',
                             chart: _VerticalTickVisualizer(
                               values: _last7DaysCalories(dailyHistory),
@@ -1023,7 +1022,7 @@ class _HealthDashboardState extends State<HealthDashboard>
                               vertical: 22,
                             ),
                             child: Text(
-                              'No summary cards selected. Tap Manage health features below to choose what appears here.',
+                              'No summary cards enabled',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: c.textSecondary,
@@ -1051,36 +1050,42 @@ class _HealthDashboardState extends State<HealthDashboard>
 
                     const SizedBox(height: 12),
 
-                    // Centered Manage health features Liquid Glass pill below the Summary cards
+                    // Centered solid Manage health features pill (zero BackdropFilter in scroll list)
                     Center(
                       child: Builder(
-                        builder: (pillCtx) => TempoLiquidButton(
-                          primary: false,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 10,
-                          ),
-                          onPressed: () =>
+                        builder: (pillCtx) => GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () =>
                               _openManageFeatures(sourceContext: pillCtx),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Manage health features',
-                                style: TextStyle(
-                                  color: c.textSecondary,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: -0.1,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.card,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Manage health features',
+                                  style: TextStyle(
+                                    color: c.textSecondary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.1,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 5),
-                              Icon(
-                                CupertinoIcons.chevron_right,
-                                size: 14,
-                                color: c.textTertiary,
-                              ),
-                            ],
+                                const SizedBox(width: 5),
+                                Icon(
+                                  CupertinoIcons.chevron_right,
+                                  size: 14,
+                                  color: c.textTertiary,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1145,22 +1150,18 @@ class _HealthDashboardState extends State<HealthDashboard>
 
 class _RingMetricColumn extends StatelessWidget {
   final IconData icon;
-  final Color accentColor;
   final String title;
   final String value;
   final String goalText;
   final double progress;
-  final bool isHighlighted;
   final void Function(BuildContext columnContext) onTap;
 
   const _RingMetricColumn({
     required this.icon,
-    required this.accentColor,
     required this.title,
     required this.value,
     required this.goalText,
     required this.progress,
-    required this.isHighlighted,
     required this.onTap,
   });
 
@@ -1170,15 +1171,8 @@ class _RingMetricColumn extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onTap(context),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+      child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          color: isHighlighted
-              ? accentColor.withValues(alpha: c.isDark ? 0.14 : 0.10)
-              : Colors.transparent,
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1187,7 +1181,7 @@ class _RingMetricColumn extends StatelessWidget {
                 Icon(
                   icon,
                   size: 14,
-                  color: accentColor,
+                  color: c.textSecondary,
                 ),
                 const SizedBox(width: 5),
                 Flexible(
@@ -1222,7 +1216,7 @@ class _RingMetricColumn extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: c.isDark ? 0.22 : 0.14),
+                  color: c.searchBg,
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Row(
@@ -1231,7 +1225,7 @@ class _RingMetricColumn extends StatelessWidget {
                     Icon(
                       CupertinoIcons.checkmark_alt,
                       size: 11,
-                      color: accentColor,
+                      color: c.textPrimary,
                     ),
                     const SizedBox(width: 2),
                     Flexible(
@@ -1240,7 +1234,7 @@ class _RingMetricColumn extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: accentColor,
+                          color: c.textPrimary,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -1332,23 +1326,25 @@ class _HealthGridTile extends StatelessWidget {
                     onTap: onTrailingPillTap != null
                         ? () => onTrailingPillTap!(context)
                         : null,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(
-                          alpha: c.isDark ? 0.22 : 0.12,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 30),
+                      child: Container(
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
                         ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        trailingPill!,
-                        style: TextStyle(
-                          color: badgeColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                        decoration: BoxDecoration(
+                          color: c.searchBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          trailingPill!,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -1378,19 +1374,21 @@ class _HealthGridTile extends StatelessWidget {
                   fontSize: 17.5,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: c.textTertiary,
-                fontSize: 11.5,
-                height: 1.25,
+            if (subtitle.isNotEmpty)
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: c.textTertiary,
+                  fontSize: 11.5,
+                  height: 1.25,
+                ),
               ),
-            ),
             const Spacer(),
             chart,
           ],
@@ -1725,8 +1723,8 @@ class _MiniBmiTrendChart extends StatelessWidget {
   }
 }
 
-/// Mi Fitness-inspired `Today's health` / `Health summary` card displayed on
-/// the Summary dashboard directly under the activity rings snapshot card.
+/// Flat `Health summary` card displayed on the Summary dashboard directly under
+/// the activity rings snapshot card (zero box-in-box nesting).
 class _TodaysHealthCard extends StatelessWidget {
   final HealthSummaryReport? report;
   final VoidCallback onTap;
@@ -1740,19 +1738,6 @@ class _TodaysHealthCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final r = report;
-
-    final List<HealthTrendMetric> previewMetrics;
-    if (r != null && r.changes.isNotEmpty) {
-      previewMetrics = r.changes.take(3).map((e) => e.metric).toList();
-    } else if (r != null && r.highlights.isNotEmpty) {
-      previewMetrics = r.highlights.take(3).map((e) => e.metric).toList();
-    } else {
-      previewMetrics = const [
-        HealthTrendMetric.steps,
-        HealthTrendMetric.calories,
-        HealthTrendMetric.activeTime,
-      ];
-    }
 
     final updatedText = r != null
         ? 'Updated ${DateFormat('MM/dd HH:mm').format(r.updatedAt)}'
@@ -1768,43 +1753,27 @@ class _TodaysHealthCard extends StatelessWidget {
     } else {
       final parts = <String>[];
       if (r.attentionCount > 0) parts.add('${r.attentionCount} to note');
-      if (r.positiveCount > 0) parts.add('${r.positiveCount} looking good');
-      rightSummaryText = parts.join(', ');
+      if (r.positiveCount > 0) parts.add('${r.positiveCount} good');
+      rightSummaryText = parts.join(' · ');
     }
 
     return AppleCard(
       borderRadius: 24,
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF4F7CFF).withValues(
-                    alpha: c.isDark ? 0.22 : 0.14,
-                  ),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  CupertinoIcons.doc_text_fill,
-                  color: Color(0xFF4F7CFF),
-                  size: 15,
-                ),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  "Today's health",
+                  'Health summary',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: c.textPrimary,
-                    fontSize: 17,
+                    fontSize: 16.5,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.25,
                   ),
@@ -1817,153 +1786,80 @@ class _TodaysHealthCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-            decoration: BoxDecoration(
-              color: c.searchBg.withValues(alpha: c.isDark ? 0.72 : 0.78),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 8),
+          if (r == null || r.isBuildingBaseline)
+            Text(
+              'Building trends',
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Health summary',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.textPrimary,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          if (r == null || r.isBuildingBaseline)
-                            Text(
-                              'Building trends',
-                              style: TextStyle(
-                                color: const Color(0xFF5B6CF9),
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
-                              ),
-                            )
-                          else
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Text(
-                                  '${r.totalChanges}',
-                                  style: const TextStyle(
-                                    color: Color(0xFF5B6CF9),
-                                    fontSize: 23,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.6,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    r.totalChanges == 1
-                                        ? 'change'
-                                        : 'changes',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: c.textPrimary,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    // Overlapping colored metric icon cluster (Mi Fitness style)
-                    SizedBox(
-                      width: previewMetrics.length * 22.0 + 10,
-                      height: 30,
-                      child: Stack(
-                        alignment: Alignment.centerRight,
-                        children: [
-                          for (int i = 0; i < previewMetrics.length; i++)
-                            Positioned(
-                              left: i * 20.0,
-                              child: Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  color: previewMetrics[i]
-                                      .accentColor
-                                      .withValues(alpha: c.isDark ? 0.24 : 0.16),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: c.card,
-                                    width: 2,
-                                  ),
-                                ),
-                                child: Icon(
-                                  previewMetrics[i].icon,
-                                  size: 14,
-                                  color: previewMetrics[i].accentColor,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+                Text(
+                  '${r.totalChanges}',
+                  style: TextStyle(
+                    color: c.textPrimary,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        updatedText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: c.textTertiary,
-                          fontSize: 12,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    r.totalChanges == 1 ? 'change' : 'changes',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textPrimary,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          rightSummaryText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: c.textSecondary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  rightSummaryText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c.textSecondary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    updatedText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.textTertiary,
+                      fontSize: 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

@@ -235,65 +235,18 @@ class _ActivityStatsScreenState extends State<ActivityStatsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: mc.accent.withValues(
-                          alpha: mc.isDark ? 0.22 : 0.13,
-                        ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        CupertinoIcons.flame_fill,
-                        color: mc.accent,
-                        size: 19,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Daily Activity Goals',
-                            style: TextStyle(
-                              color: mc.textPrimary,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.35,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Set daily targets for your rings',
-                            style: TextStyle(
-                              color: mc.textSecondary,
-                              fontSize: 12.8,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TempoGlassCircleButton(
-                      size: 34,
-                      enableBlur: false,
-                      enableRefraction: false,
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: Icon(
-                        CupertinoIcons.xmark,
-                        size: 15,
-                        color: mc.textSecondary,
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Daily Activity Goals',
+                  style: TextStyle(
+                    color: mc.textPrimary,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.35,
+                  ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 _GoalStepperRow(
-                  icon: CupertinoIcons.flame_fill,
+                  icon: Icons.local_fire_department_rounded,
                   label: 'Calories',
                   valueText: '${NumberFormat('#,###').format(tempCal)} kcal',
                   value: tempCal,
@@ -303,7 +256,7 @@ class _ActivityStatsScreenState extends State<ActivityStatsScreen> {
                   color: _calColor,
                   onChanged: (v) => setModalState(() => tempCal = v),
                 ),
-                const SizedBox(height: 10),
+                Divider(height: 1, thickness: 0.7, color: mc.divider),
                 _GoalStepperRow(
                   icon: Icons.directions_walk_rounded,
                   label: 'Steps',
@@ -453,7 +406,7 @@ class _ActivityStatsScreenState extends State<ActivityStatsScreen> {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    DateFormat('MMMM d, yyyy')
+                                    DateFormat('MMM d, yyyy')
                                         .format(_selectedDate),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -543,15 +496,12 @@ class _ActivityStatsScreenState extends State<ActivityStatsScreen> {
                           const SizedBox(height: 6),
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.all(2.5),
+                            padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isSelected
-                                    ? c.accent.withValues(alpha: 0.55)
-                                    : Colors.transparent,
-                                width: 1.5,
-                              ),
+                              color: isSelected
+                                  ? c.searchBg
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(14),
                             ),
                             child: MiniCircularActivityRings(
                               size: 30,
@@ -804,7 +754,7 @@ class _HeroMetricSummary extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: color, size: 13.5),
+              Icon(icon, color: c.iconSecondary, size: 13.5),
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
@@ -929,7 +879,13 @@ class _WeeklyMetricCard extends StatelessWidget {
                     color: color,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(icon, color: Colors.white, size: 17),
+                  child: Icon(
+                    icon,
+                    color: color.computeLuminance() > 0.34
+                        ? const Color(0xFF141416)
+                        : Colors.white,
+                    size: 17,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1134,7 +1090,9 @@ class _WeeklyMetricCard extends StatelessWidget {
                             dayLabels[i],
                             style: TextStyle(
                               color: isSelected
-                                  ? Colors.white
+                                  ? (color.computeLuminance() > 0.34
+                                      ? const Color(0xFF141416)
+                                      : Colors.white)
                                   : c.textTertiary,
                               fontSize: 10.5,
                               fontWeight: isSelected
@@ -1156,25 +1114,6 @@ class _WeeklyMetricCard extends StatelessWidget {
                   ),
                 );
               }),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Goal Coaching Callout Banner
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: c.searchBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Text(
-              calloutText,
-              style: TextStyle(
-                color: c.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
             ),
           ),
         ],
@@ -1210,9 +1149,11 @@ class _DayGoalBadge extends StatelessWidget {
           color: color,
           shape: BoxShape.circle,
         ),
-        child: const Icon(
-          CupertinoIcons.checkmark_alt,
-          color: Colors.white,
+        child: Icon(
+          Icons.check_rounded,
+          color: color.computeLuminance() > 0.34
+              ? const Color(0xFF141416)
+              : Colors.white,
           size: 16,
         ),
       );
@@ -1313,13 +1254,13 @@ class _WeeklyGoalGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Subtle outer frame
-    canvas.drawRect(
-      Offset.zero & size,
+    // Bottom baseline only (no 4-sided box outline inside card)
+    canvas.drawLine(
+      Offset(0, size.height),
+      Offset(size.width, size.height),
       Paint()
         ..color = borderColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8,
+        ..strokeWidth = 0.9,
     );
 
     // 3 interior dotted horizontal grid lines
@@ -1397,24 +1338,12 @@ class _GoalStepperRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      decoration: BoxDecoration(
-        color: c.searchBg,
-        borderRadius: BorderRadius.circular(20),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: Colors.white, size: 14),
-          ),
-          const SizedBox(width: 10),
+          Icon(icon, color: c.iconSecondary, size: 20),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
@@ -1464,16 +1393,16 @@ class _GoalStepperRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? onTap : null,
       child: Container(
-        width: 30,
-        height: 30,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
-          color: enabled ? c.card : c.card.withValues(alpha: 0.45),
+          color: enabled ? c.searchBg : c.searchBg.withValues(alpha: 0.45),
           shape: BoxShape.circle,
         ),
         alignment: Alignment.center,
         child: Icon(
           icon,
-          size: 16,
+          size: 18,
           color: enabled
               ? c.textPrimary
               : c.textTertiary.withValues(alpha: 0.45),
